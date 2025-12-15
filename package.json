@@ -1,0 +1,22 @@
+{
+  "name": "plslog-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "pnpm workspace for plslog",
+  "scripts": {
+    "build": "pnpm --filter './libs/*' build",
+    "dev": "pnpm --filter './libs/*' dev",
+    "test": "pnpm --filter './libs/*' test",
+    "lint": "pnpm --filter './libs/*' lint",
+    "typecheck": "pnpm --filter './libs/*' typecheck",
+    "playground:react": "pnpm --filter './playground/react' dev"
+  },
+  "devDependencies": {
+    "pnpm": "^9.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "pnpm": ">=9.0.0"
+  }
+}
+
