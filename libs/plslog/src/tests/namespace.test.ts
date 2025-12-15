@@ -310,4 +310,46 @@ describe('Namespace Filtering', () => {
       expect(consoleDebugSpy).not.toHaveBeenCalled();
     });
   });
+
+  describe('string namespace shorthand with filtering', () => {
+    it('should log when string namespace matches wildcard pattern', () => {
+      plslog.configure({ namespaces: 'app:*', level: 'debug' });
+      const logger = plslog('app:chat');
+      logger.debug('Message');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not log when string namespace does not match pattern', () => {
+      plslog.configure({ namespaces: 'app:*', level: 'debug' });
+      const logger = plslog('other:namespace');
+      logger.debug('Message');
+      expect(consoleDebugSpy).not.toHaveBeenCalled();
+    });
+
+    it('should work identically to object syntax with namespace filtering', () => {
+      plslog.configure({ namespaces: 'service:*', level: 'debug' });
+      const loggerString = plslog('service:api');
+      const loggerObject = plslog({ namespace: 'service:api' });
+
+      loggerString.debug('String namespace');
+      loggerObject.debug('Object namespace');
+
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('should handle multiple namespaces with string syntax', () => {
+      plslog.configure({ namespaces: 'app:*', level: 'debug' });
+      const logger1 = plslog('app:chat');
+      const logger2 = plslog('app:db');
+      const logger3 = plslog('app:api');
+
+      logger1.debug('Message 1');
+      logger2.info('Message 2');
+      logger3.warn('Message 3');
+
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+      expect(consoleInfoSpy).toHaveBeenCalledTimes(1);
+      expect(consoleWarnSpy).toHaveBeenCalledTimes(1);
+    });
+  });
 });

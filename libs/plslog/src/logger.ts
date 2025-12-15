@@ -110,12 +110,18 @@ class Logger {
 }
 
 type Plslog = {
-  (options?: LoggerOptions): Logger;
+  (options?: LoggerOptions | string): Logger;
   configure(options: GlobalConfig): void;
 };
 
-const plslog = ((options: LoggerOptions = {}) => {
-  return new Logger(options);
+const plslog = ((options: LoggerOptions | string = {}) => {
+  // Normalize: if string, convert to object with namespace
+  const normalizedOptions: LoggerOptions =
+    typeof options === 'string'
+      ? { namespace: options }
+      : options;
+
+  return new Logger(normalizedOptions);
 }) as Plslog;
 
 plslog.configure = configure;

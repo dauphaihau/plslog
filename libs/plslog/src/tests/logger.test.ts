@@ -64,6 +64,76 @@ describe('Logger', () => {
     });
   });
 
+  describe('string namespace shorthand', () => {
+    it('should create a logger instance with string namespace', () => {
+      const logger = plslog('test');
+      expect(logger).toBeDefined();
+    });
+
+    it('should log messages with string namespace', () => {
+      const logger = plslog('service:api');
+      logger.debug('Debug message');
+      logger.info('Info message');
+      logger.warn('Warn message');
+      logger.error('Error message');
+
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+      expect(consoleInfoSpy).toHaveBeenCalledTimes(1);
+      expect(consoleWarnSpy).toHaveBeenCalledTimes(1);
+      expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should work identically to object syntax', () => {
+      const loggerString = plslog('test');
+      const loggerObject = plslog({ namespace: 'test' });
+
+      loggerString.debug('String namespace');
+      loggerObject.debug('Object namespace');
+
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('should handle namespaces with colons', () => {
+      const logger = plslog('app:service:api');
+      logger.debug('Message');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should handle empty string namespace', () => {
+      const logger = plslog('');
+      logger.debug('Message');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should handle special characters in namespace', () => {
+      const logger = plslog('test-namespace_123');
+      logger.debug('Message');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should support method chaining with string namespace', () => {
+      const logger = plslog('test');
+      logger.debug('Message 1').info('Message 2').warn('Message 3');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+      expect(consoleInfoSpy).toHaveBeenCalledTimes(1);
+      expect(consoleWarnSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should work with no arguments (backward compatibility)', () => {
+      const logger = plslog();
+      expect(logger).toBeDefined();
+      logger.debug('Message');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should work with empty object (backward compatibility)', () => {
+      const logger = plslog({});
+      expect(logger).toBeDefined();
+      logger.debug('Message');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('level filtering', () => {
     it('should not log debug when level is info', () => {
       const logger = plslog({ namespace: 'test', level: 'info' });
@@ -101,6 +171,15 @@ describe('Logger', () => {
       expect(consoleInfoSpy).not.toHaveBeenCalled();
       expect(consoleWarnSpy).not.toHaveBeenCalled();
       expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should respect level filtering with string namespace', () => {
+      // String namespace doesn't support level, but should use global/default level
+      const logger = plslog('test');
+      logger.debug('Debug message');
+      logger.info('Info message');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+      expect(consoleInfoSpy).toHaveBeenCalledTimes(1);
     });
   });
 

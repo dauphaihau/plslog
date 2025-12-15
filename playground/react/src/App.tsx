@@ -3,15 +3,19 @@ import logger from './libs/logger'
 import './App.css'
 import { deepNestedObject } from './data/deep-nested-object'
 
-const log = logger({
-  namespace: 'component',
-})
+// Using string shorthand (new)
+const log = logger('component')
 
+// Using object syntax (still supported)
 const logService = logger({
   namespace: 'service:api',
 })
 
+const logComponentApp = logger('component:App')
+
 log.debug('Hello from component!')
+
+logComponentApp.debug('Hello from component:App!')
 
 logService.debug('Hello from service!')
 logService.error('Error from service!')
