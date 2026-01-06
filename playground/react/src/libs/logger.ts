@@ -12,6 +12,10 @@ plslog.configure({
   namespaces: import.meta.env.VITE_LOG_NAMESPACES,
   // level: 'debug',
   // maxDepth: 10,
+  dedup: {
+    enabled: true,
+    flushInterval: 100
+  }
 })
 
 export default plslog

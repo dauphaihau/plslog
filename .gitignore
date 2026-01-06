@@ -45,6 +45,9 @@ Thumbs.db
 .env.local
 .env.*.local
 *.local
+!.env.example
+!.env.template
+!.env*.example
 
 # Testing
 coverage/
