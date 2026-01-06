@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import logger from './libs/logger'
 import './App.css'
-import { deepNestedObject } from './data/deep-nested-object'
 
 // Using string shorthand (new)
 const log = logger('component')
@@ -49,6 +48,57 @@ function App() {
     }
   }
 
+  const handleFieldFilteringDemo = () => {
+    // Demo: Field filtering feature
+    const userData = {
+      id: 12345,
+      name: 'John Doe',
+      email: 'john@example.com',
+      password: 'super-secret-password',
+      ssn: '123-45-6789',
+      creditCard: '4111-1111-1111-1111',
+      role: 'admin',
+      metadata: {
+        createdAt: '2024-01-01',
+        updatedAt: '2024-01-07',
+        __v: 3,
+        _internal: 'hidden-data'
+      }
+    }
+
+    // Test 1: Pick only specific fields
+    logComponentApp
+      .pick(['id', 'name', 'email', 'role'])
+      .info('User data (picked fields)', userData)
+
+    // Test 2: Omit sensitive fields (hide mode)
+    logComponentApp
+      .omit(['password', 'ssn', 'creditCard'])
+      .filterMode('hide')
+      .info('User data (omitted sensitive)', userData)
+
+    // Test 3: Omit with hide mode
+    logComponentApp
+      .omit(['metadata', /^_/])
+      .filterMode('hide')
+      .info('User data (hidden fields)', userData)
+
+    // Test 4: Nested field picking
+    logComponentApp
+      .pick(['metadata.createdAt', 'metadata.updatedAt'])
+      .info('User metadata only', userData)
+
+    // Test 5: Array filtering
+    const users = [
+      { id: 1, name: 'Alice', password: 'secret1', email: 'alice@example.com' },
+      { id: 2, name: 'Bob', password: 'secret2', email: 'bob@example.com' }
+    ]
+
+    logComponentApp
+      .pick(['name', 'email'])
+      .info('Users list (no passwords)', users)
+  }
+
   return (
     <div className="app">
       <header className="app-header">
@@ -69,6 +119,9 @@ function App() {
           </button>
           <button onClick={handleNoDedupDemo} className="log-button">
             No Dedup (10 logs)
+          </button>
+          <button onClick={handleFieldFilteringDemo} className="log-button">
+            Test Field Filtering
           </button>
         </div>
       </main>

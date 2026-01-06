@@ -1,6 +1,6 @@
 import Formatter from './formatter';
 import Styler from './styler';
-import type { GlobalConfig, LogLevel, LoggerOptions, DedupConfig, DedupEntry } from './types';
+import type { GlobalConfig, LogLevel, LoggerOptions, DedupConfig, DedupEntry, LogFilterOptions, FilterFieldConfig, FilterMode } from './types';
 import namespaceMatcher from './namespace-matcher';
 import { DEFAULT_NAMESPACE, DEFAULT_DEDUP_CONFIG } from './constants';
 import DedupHasher from './dedup-hasher';
@@ -17,6 +17,9 @@ class Logger {
   private _maxDepth: number;
   private _dedupConfig: DedupConfig;
   private _dedupBuffer: Map<string, DedupEntry> = new Map();
+
+  // Temporary filter options that reset after each log
+  private _tempFilterOptions: LogFilterOptions = {};
 
   constructor(options: LoggerOptions = {}) {
     this._namespace = options.namespace ?? DEFAULT_NAMESPACE;
@@ -60,6 +63,40 @@ class Logger {
     return this;
   }
 
+  /**
+   * Pick only specific fields to log (whitelist approach)
+   * Supports dot notation for nested fields: 'user.name', 'user.email'
+   * Supports wildcards: 'user.*' matches all fields under user
+   */
+  pick(fields: string[]): this {
+    this._tempFilterOptions.pick = fields;
+    return this;
+  }
+
+  /**
+   * Omit specific fields from logging (blacklist approach)
+   * Supports strings, regex patterns, and predicate functions
+   */
+  omit(fields: FilterFieldConfig[]): this {
+    this._tempFilterOptions.omit = fields;
+    return this;
+  }
+
+  /**
+   * Set filter mode for per-log filtering
+   * - 'redact': Replace with custom string (default: '***REDACTED***')
+   * - 'hide': Remove field completely
+   * - 'type': Show type info like '[string]', '[Array(3)]'
+   * - 'length': Show length info like '[8 chars]', '[3 items]'
+   */
+  filterMode(mode: FilterMode, replacement?: string): this {
+    this._tempFilterOptions.filterMode = mode;
+    if (replacement !== undefined) {
+      this._tempFilterOptions.filterReplacement = replacement;
+    }
+    return this;
+  }
+
   dedup(enabled: boolean = true): this {
     this._dedupConfig.enabled = enabled;
     return this;
@@ -97,16 +134,22 @@ class Logger {
       return;
     }
 
+    // Capture filter options before they get reset
+    const filterOptions = { ...this._tempFilterOptions };
+
+    // Reset immediately to prevent interference between logs
+    this._tempFilterOptions = {};
+
     // Route to dedup or immediate logging
     if (this._dedupConfig.enabled) {
-      this.logWithDedup(level, message, ...args);
+      this.logWithDedup(level, message, filterOptions, ...args);
     }
     else {
-      this.logImmediate(level, message, ...args);
+      this.logImmediate(level, message, filterOptions, ...args);
     }
   }
 
-  private logWithDedup(level: LogLevel, message: string, ...args: unknown[]): void {
+  private logWithDedup(level: LogLevel, message: string, filterOptions: LogFilterOptions, ...args: unknown[]): void {
     const key = DedupHasher.generateKey(level, message, args);
     const existing = this._dedupBuffer.get(key);
     const now = Date.now();
@@ -116,6 +159,7 @@ class Logger {
       existing.count++;
       existing.lastTimestamp = now;
       existing.args = args; // Keep latest args
+      existing.filterOptions = filterOptions; // Keep latest filter options
 
       // Clear existing timeout
       if (existing.flushTimeoutId !== undefined) {
@@ -137,6 +181,7 @@ class Logger {
         count: 1,
         firstTimestamp: now,
         lastTimestamp: now,
+        filterOptions,
       };
 
       this._dedupBuffer.set(key, entry);
@@ -160,8 +205,8 @@ class Logger {
       displayMessage = `${entry.message} (x${entry.count}, ${firstTime} → ${lastTime})`;
     }
 
-    // Log immediately with formatted message
-    this.logImmediate(entry.level, displayMessage, ...entry.args);
+    // Log immediately with formatted message and original filter options
+    this.logImmediate(entry.level, displayMessage, entry.filterOptions || {}, ...entry.args);
 
     // Remove from buffer
     this._dedupBuffer.delete(key);
@@ -176,11 +221,22 @@ class Logger {
     return `${hours}:${minutes}:${seconds}.${milliseconds}`;
   }
 
-  private logImmediate(level: LogLevel, message: string, ...args: unknown[]): void {
-    // format data
+  private logImmediate(level: LogLevel, message: string, filterOptions: LogFilterOptions, ...args: unknown[]): void {
+    // format data with merged filter options
+    // Global filterFields are always applied, per-log pick/omit override for specific logs
     const formattedObject = Formatter.formatObj(args, {
       maxDepth: this._maxDepth,
+      // Global filter fields (always applied for security)
+      filterFields: globalConfig.filterFields,
+      globalFilterMode: globalConfig.filterMode,
+      globalFilterReplacement: globalConfig.filterReplacement,
+      // Per-log pick/omit (contextual filtering)
+      pick: filterOptions.pick,
+      omit: filterOptions.omit,
+      filterMode: filterOptions.filterMode,
+      filterReplacement: filterOptions.filterReplacement,
     });
+
     const formattedMessage = formattedObject ? `${message} ${formattedObject}` : message;
 
     // style data
