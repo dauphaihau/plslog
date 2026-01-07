@@ -235,6 +235,8 @@ class Logger {
       omit: filterOptions.omit,
       filterMode: filterOptions.filterMode,
       filterReplacement: filterOptions.filterReplacement,
+      // Error serialization config
+      errorConfig: globalConfig.errorSerialization,
     });
 
     const formattedMessage = formattedObject ? `${message} ${formattedObject}` : message;

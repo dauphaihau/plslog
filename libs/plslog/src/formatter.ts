@@ -3,7 +3,20 @@ import {
   format as prettyFormat,
   Options as PrettyFormatOptions
 } from 'pretty-format';
-import type { FilterFieldConfig, FilterMode, FormatterOptions } from './types';
+import type { FilterFieldConfig, FilterMode, FormatterOptions, ErrorSerializationConfig } from './types';
+
+/**
+ * Type representing a serialized error object
+ */
+type SerializedError = {
+  name: string;
+  message: string;
+  code?: number;
+  stack?: string;
+  cause?: SerializedError | unknown;
+  errors?: Array<SerializedError | unknown>;
+  [key: string]: unknown;
+};
 
 /**
  * Handles formatting of log messages, including base64 strings, objects, and arrays
@@ -151,6 +164,121 @@ export default class Formatter {
   }
 
   /**
+   * Sanitize sensitive data from stack traces
+   */
+  static sanitizeStackTrace(stack: string, customPatterns?: RegExp[]): string {
+    const defaultPatterns = [
+      /([?&])(token|key|secret|password|auth|api[_-]?key|access[_-]?token|client[_-]?secret)=[^&\s)#]*/gi,
+      /\/\/[^/]*:[^@]*@/g, // Basic auth in URLs (user:pass@domain)
+      /(bearer\s+)[a-zA-Z0-9\-._~+/]+=*/gi, // Bearer tokens
+    ];
+
+    const allPatterns = [...defaultPatterns, ...(customPatterns || [])];
+    let sanitized = stack;
+
+    allPatterns.forEach(pattern => {
+      sanitized = sanitized.replace(pattern, (match, p1) => {
+        // If there's a capture group (like ?& for URL params), preserve it
+        if (p1) {
+          return `${p1}***REDACTED***`;
+        }
+        return '***REDACTED***';
+      });
+    });
+
+    return sanitized;
+  }
+
+  /**
+   * Serialize Error objects with all relevant properties (name, message, stack, cause)
+   */
+  static serializeError(
+    error: Error,
+    config?: ErrorSerializationConfig,
+    currentDepth: number = 0
+  ): SerializedError | string {
+    const maxCauseDepth = config?.maxCauseDepth ?? 10;
+    if (currentDepth > maxCauseDepth) {
+      return '[Max Cause Depth Reached]';
+    }
+
+    const includeStack = config?.includeStack ?? true;
+    const includeCause = config?.includeCause ?? true;
+    const stackFrameLimit = config?.stackFrameLimit;
+    const sanitizeStack = config?.sanitizeStack ?? false;
+
+    const serialized: SerializedError = {
+      name: error.name,
+      message: error.message,
+    };
+
+    // Handle DOMException-specific properties
+    if ('code' in error) {
+      const errorWithCode = error as Error & { code?: number };
+      if (typeof errorWithCode.code === 'number') {
+        serialized.code = errorWithCode.code;
+      }
+    }
+
+    // Include stack trace (can be large, consider truncating in production)
+    if (includeStack && error.stack) {
+      let stack = error.stack;
+
+      // Sanitize sensitive data from stack trace
+      if (sanitizeStack) {
+        stack = this.sanitizeStackTrace(stack, config?.sanitizePatterns);
+      }
+
+      // Truncate stack if stackFrameLimit is specified
+      if (stackFrameLimit !== undefined && stackFrameLimit > 0) {
+        const lines = stack.split('\n');
+        if (lines.length > stackFrameLimit) {
+          stack = lines.slice(0, stackFrameLimit).join('\n') + '\n... (truncated)';
+        }
+      }
+
+      serialized.stack = stack;
+    }
+
+    // Handle Error.cause (ES2022 feature)
+    if (includeCause && error.cause !== undefined) {
+      if (error.cause instanceof Error) {
+        const serializedCause = this.serializeError(error.cause, config, currentDepth + 1);
+        serialized.cause = typeof serializedCause === 'string' ? serializedCause : serializedCause;
+      } else {
+        // Cause can be any value, not just Error
+        serialized.cause = error.cause;
+      }
+    }
+
+    // Include any custom properties added to the error
+    for (const key in error) {
+      if (Object.prototype.hasOwnProperty.call(error, key)) {
+        if (!['name', 'message', 'stack', 'cause'].includes(key)) {
+          const errorWithCustomProps = error as Error & Record<string, unknown>;
+          serialized[key] = errorWithCustomProps[key];
+        }
+      }
+    }
+
+    // Handle AggregateError (contains multiple errors)
+    if (error.name === 'AggregateError' && 'errors' in error) {
+      const aggregateError = error as Error & { errors?: unknown[] };
+      if (Array.isArray(aggregateError.errors)) {
+        serialized.errors = aggregateError.errors.map((e: unknown): SerializedError | unknown => {
+          if (e instanceof Error) {
+            const serializedErr = this.serializeError(e, config, currentDepth + 1);
+            return typeof serializedErr === 'string' ? { name: 'Error', message: serializedErr } : serializedErr;
+          }
+          return e;
+        });
+      }
+    }
+
+    return serialized;
+  }
+
+  /**
    * Format base64 string for logging
    */
   static formatBase64String(str: string, previewLength: number = 20): string {
@@ -192,10 +320,16 @@ export default class Formatter {
       filterReplacement?: string;
       globalFilterMode?: FilterMode;
       globalFilterReplacement?: string;
+      errorConfig?: ErrorSerializationConfig;
     },
     currentPath: string[] = []
   ): any {
     if (currentDepth > maxDepth) return '[Max Depth Reached]';
+
+    // Handle Error objects (before other checks since Error is an object)
+    if (obj instanceof Error) {
+      return this.serializeError(obj, filterOptions?.errorConfig, 0);
+    }
 
     // Handle base64 strings
     if (typeof obj === 'string' && isBase64(obj)) {
@@ -323,6 +457,7 @@ export default class Formatter {
             filterReplacement: options?.filterReplacement,
             globalFilterMode: options?.globalFilterMode,
             globalFilterReplacement: options?.globalFilterReplacement,
+            errorConfig: options?.errorConfig,
           }
         );
 

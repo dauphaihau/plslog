@@ -30,11 +30,21 @@ export interface LogFilterOptions {
   filterReplacement?: string;
 }
 
+export interface ErrorSerializationConfig {
+  includeStack?: boolean;      // Default: true
+  stackFrameLimit?: number;    // Truncate stack traces (number of lines)
+  includeCause?: boolean;      // Default: true
+  maxCauseDepth?: number;      // Prevent infinite cause chains (default: 10)
+  sanitizeStack?: boolean;     // Sanitize sensitive data from stack traces (default: false)
+  sanitizePatterns?: RegExp[]; // Custom patterns to redact from stack traces
+}
+
 export interface FormatterOptions extends LogFilterOptions {
   maxDepth?: number;
   filterFields?: FilterFieldConfig[];
   globalFilterMode?: FilterMode;
   globalFilterReplacement?: string;
+  errorConfig?: ErrorSerializationConfig;
 }
 
 export interface LoggerOptions {
@@ -53,4 +63,5 @@ export type GlobalConfig = {
   filterFields?: FilterFieldConfig[];
   filterMode?: FilterMode;
   filterReplacement?: string;
+  errorSerialization?: ErrorSerializationConfig;
 };
