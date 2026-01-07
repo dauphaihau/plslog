@@ -31,20 +31,20 @@ function App() {
     log.debug('Hello from plslog!')
   }
 
-  const handleDedupDemo = () => {
-    // Demo: Log in a loop to show deduplication
-    const logger = logComponentApp.dedup()
+  const handleOnceDemo = () => {
+    // Demo: Log in a loop to show lication
+    const logger = logComponentApp.once()
     for (let i = 0; i < 100; i++) {
       logger.info('Processing item in loop')
     }
     logger.info('Loop completed!')
   }
 
-  const handleNoDedupDemo = () => {
-    // Demo: Same loop but without dedup (will spam console)
-    const logger = logComponentApp.dedup(false)
+  const handleNoOnceDemo = () => {
+    // Demo: Same loop but without once (will spam console)
+    const logger = logComponentApp.once(false)
     for (let i = 0; i < 10; i++) {
-      logger.warn('No dedup - item ' + i)
+      logger.warn('No once - item ' + i)
     }
   }
 
@@ -389,11 +389,11 @@ function App() {
           <button onClick={handleLog} className="log-button">
             Test Plslog
           </button>
-          <button onClick={handleDedupDemo} className="log-button">
-            Test Dedup (100 logs → 1)
+          <button onClick={handleOnceDemo} className="log-button">
+            Test Once (100 logs → 1)
           </button>
-          <button onClick={handleNoDedupDemo} className="log-button">
-            No Dedup (10 logs)
+          <button onClick={handleNoOnceDemo} className="log-button">
+            No Once (10 logs)
           </button>
           <button onClick={handleFieldFilteringDemo} className="log-button">
             Test Field Filtering

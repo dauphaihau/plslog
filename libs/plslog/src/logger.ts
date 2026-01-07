@@ -126,7 +126,7 @@ class Logger {
     return this;
   }
 
-  dedup(enabled: boolean = true): this {
+  once(enabled: boolean = true): this {
     this._dedupConfig.enabled = enabled;
     return this;
   }

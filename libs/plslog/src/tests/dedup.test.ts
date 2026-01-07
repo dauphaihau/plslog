@@ -27,7 +27,7 @@ describe('Deduplication', () => {
 
   describe('basic deduplication', () => {
     it('should deduplicate identical consecutive logs', () => {
-      const logger = plslog({ namespace: 'test' }).dedup(true);
+      const logger = plslog({ namespace: 'test' }).once(true);
 
       logger.debug('Message');
       logger.debug('Message');
@@ -45,7 +45,7 @@ describe('Deduplication', () => {
     });
 
     it('should not deduplicate different messages', () => {
-      const logger = plslog({ namespace: 'test' }).dedup(true);
+      const logger = plslog({ namespace: 'test' }).once(true);
 
       logger.debug('Message 1');
       logger.debug('Message 2');
@@ -56,7 +56,7 @@ describe('Deduplication', () => {
     });
 
     it('should respect dedup disabled state', () => {
-      const logger = plslog({ namespace: 'test' }).dedup(false);
+      const logger = plslog({ namespace: 'test' }).once(false);
 
       logger.debug('Message');
       logger.debug('Message');
@@ -67,7 +67,7 @@ describe('Deduplication', () => {
     });
 
     it('should show single occurrence without count suffix', () => {
-      const logger = plslog({ namespace: 'test' }).dedup(true);
+      const logger = plslog({ namespace: 'test' }).once(true);
 
       logger.debug('Message');
 
@@ -118,20 +118,20 @@ describe('Deduplication', () => {
   describe('method chaining', () => {
     it('should support dedup method chaining', () => {
       const logger = plslog({ namespace: 'test' });
-      const result = logger.dedup(true);
+      const result = logger.once(true);
       expect(result).toBe(logger);
     });
 
     it('should allow toggling dedup on/off', () => {
       const logger = plslog({ namespace: 'test' });
 
-      logger.dedup(true).debug('Message 1');
+      logger.once(true).debug('Message 1');
       logger.debug('Message 1');
 
       vi.advanceTimersByTime(100);
       expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
 
-      logger.dedup(false).debug('Message 2');
+      logger.once(false).debug('Message 2');
       logger.debug('Message 2');
 
       expect(consoleDebugSpy).toHaveBeenCalledTimes(3); // 1 deduped + 2 immediate
@@ -139,14 +139,14 @@ describe('Deduplication', () => {
 
     it('should chain with other logger methods', () => {
       const logger = plslog({ namespace: 'test' });
-      const result = logger.dedup(true).maxDepth(5);
+      const result = logger.once(true).maxDepth(5);
       expect(result).toBe(logger);
     });
   });
 
   describe('flush behavior', () => {
     it('should reset timeout on new identical log', () => {
-      const logger = plslog({ namespace: 'test' }).dedup(true);
+      const logger = plslog({ namespace: 'test' }).once(true);
 
       logger.debug('Message');
       vi.advanceTimersByTime(50); // Half the flush interval
@@ -162,7 +162,7 @@ describe('Deduplication', () => {
     });
 
     it('should manually flush with flushDedup()', () => {
-      const logger = plslog({ namespace: 'test' }).dedup(true);
+      const logger = plslog({ namespace: 'test' }).once(true);
 
       logger.debug('Message');
       logger.debug('Message');
@@ -192,7 +192,7 @@ describe('Deduplication', () => {
 
   describe('different log levels', () => {
     it('should deduplicate per level', () => {
-      const logger = plslog({ namespace: 'test' }).dedup(true);
+      const logger = plslog({ namespace: 'test' }).once(true);
 
       logger.debug('Message');
       logger.info('Message');
@@ -206,7 +206,7 @@ describe('Deduplication', () => {
     });
 
     it('should deduplicate across all log levels', () => {
-      const logger = plslog({ namespace: 'test' }).dedup(true);
+      const logger = plslog({ namespace: 'test' }).once(true);
 
       logger.warn('Warning');
       logger.warn('Warning');
@@ -225,7 +225,7 @@ describe('Deduplication', () => {
 
   describe('with arguments', () => {
     it('should deduplicate logs with identical arguments', () => {
-      const logger = plslog({ namespace: 'test' }).dedup(true);
+      const logger = plslog({ namespace: 'test' }).once(true);
 
       logger.debug('Message', { key: 'value' });
       logger.debug('Message', { key: 'value' });
@@ -237,7 +237,7 @@ describe('Deduplication', () => {
     });
 
     it('should not deduplicate logs with different arguments', () => {
-      const logger = plslog({ namespace: 'test' }).dedup(true);
+      const logger = plslog({ namespace: 'test' }).once(true);
 
       logger.debug('Message', { key: 'value1' });
       logger.debug('Message', { key: 'value2' });
@@ -248,7 +248,7 @@ describe('Deduplication', () => {
     });
 
     it('should handle logs without arguments', () => {
-      const logger = plslog({ namespace: 'test' }).dedup(true);
+      const logger = plslog({ namespace: 'test' }).once(true);
 
       logger.debug('Message');
       logger.debug('Message');
@@ -260,7 +260,7 @@ describe('Deduplication', () => {
     });
 
     it('should handle logs with multiple arguments', () => {
-      const logger = plslog({ namespace: 'test' }).dedup(true);
+      const logger = plslog({ namespace: 'test' }).once(true);
 
       logger.debug('Message', 'arg1', 'arg2', { key: 'value' });
       logger.debug('Message', 'arg1', 'arg2', { key: 'value' });
@@ -299,7 +299,7 @@ describe('Deduplication', () => {
 
   describe('timestamp formatting', () => {
     it('should include timestamps for deduplicated logs', () => {
-      const logger = plslog({ namespace: 'test' }).dedup(true);
+      const logger = plslog({ namespace: 'test' }).once(true);
 
       logger.debug('Message');
       logger.debug('Message');
@@ -313,7 +313,7 @@ describe('Deduplication', () => {
     });
 
     it('should not include timestamps for single occurrences', () => {
-      const logger = plslog({ namespace: 'test' }).dedup(true);
+      const logger = plslog({ namespace: 'test' }).once(true);
 
       logger.debug('Message');
 
@@ -329,7 +329,7 @@ describe('Deduplication', () => {
   describe('integration with namespace filtering', () => {
     it('should not buffer logs filtered by namespace', () => {
       plslog.configure({ namespaces: 'allowed' });
-      const logger = plslog({ namespace: 'blocked' }).dedup(true);
+      const logger = plslog({ namespace: 'blocked' }).once(true);
 
       logger.debug('Message');
       logger.debug('Message');
@@ -342,7 +342,7 @@ describe('Deduplication', () => {
 
     it('should deduplicate logs that pass namespace filter', () => {
       plslog.configure({ namespaces: 'test' });
-      const logger = plslog({ namespace: 'test' }).dedup(true);
+      const logger = plslog({ namespace: 'test' }).once(true);
 
       logger.debug('Message');
       logger.debug('Message');
@@ -357,7 +357,7 @@ describe('Deduplication', () => {
   describe('integration with log levels', () => {
     it('should not buffer logs filtered by level', () => {
       plslog.configure({ level: 'warn' });
-      const logger = plslog({ namespace: 'test' }).dedup(true);
+      const logger = plslog({ namespace: 'test' }).once(true);
 
       logger.debug('Message');
       logger.debug('Message');
@@ -370,7 +370,7 @@ describe('Deduplication', () => {
 
     it('should deduplicate logs that pass level filter', () => {
       plslog.configure({ level: 'debug' });
-      const logger = plslog({ namespace: 'test' }).dedup(true);
+      const logger = plslog({ namespace: 'test' }).once(true);
 
       logger.warn('Warning');
       logger.warn('Warning');
@@ -384,8 +384,8 @@ describe('Deduplication', () => {
 
   describe('multiple logger instances', () => {
     it('should maintain separate dedup buffers per instance', () => {
-      const logger1 = plslog({ namespace: 'test1' }).dedup(true);
-      const logger2 = plslog({ namespace: 'test2' }).dedup(true);
+      const logger1 = plslog({ namespace: 'test1' }).once(true);
+      const logger2 = plslog({ namespace: 'test2' }).once(true);
 
       logger1.debug('Message');
       logger1.debug('Message');
@@ -398,8 +398,8 @@ describe('Deduplication', () => {
     });
 
     it('should allow different dedup configs per instance', () => {
-      const logger1 = plslog({ namespace: 'test1' }).dedup(true);
-      const logger2 = plslog({ namespace: 'test2' }).dedup(false);
+      const logger1 = plslog({ namespace: 'test1' }).once(true);
+      const logger2 = plslog({ namespace: 'test2' }).once(false);
 
       logger1.debug('Message');
       logger1.debug('Message');
