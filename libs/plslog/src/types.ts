@@ -52,6 +52,7 @@ export interface LoggerOptions {
   level?: LogLevel;
   maxDepth?: number;
   dedup?: Partial<DedupConfig>;
+  context?: Record<string, unknown>;
 }
 
 export type GlobalConfig = {
@@ -65,3 +66,11 @@ export type GlobalConfig = {
   filterReplacement?: string;
   errorSerialization?: ErrorSerializationConfig;
 };
+
+export interface ConditionContext {
+  namespace: string;
+  level: LogLevel;
+  [key: string]: unknown;
+}
+
+export type Condition = boolean | ((ctx: ConditionContext) => boolean);

@@ -1,6 +1,6 @@
 import Formatter from './formatter';
 import Styler from './styler';
-import type { GlobalConfig, LogLevel, LoggerOptions, DedupConfig, DedupEntry, LogFilterOptions, FilterFieldConfig, FilterMode } from './types';
+import type { GlobalConfig, LogLevel, LoggerOptions, DedupConfig, DedupEntry, LogFilterOptions, FilterFieldConfig, FilterMode, Condition, ConditionContext } from './types';
 import namespaceMatcher from './namespace-matcher';
 import { DEFAULT_NAMESPACE, DEFAULT_DEDUP_CONFIG } from './constants';
 import DedupHasher from './dedup-hasher';
@@ -21,10 +21,17 @@ class Logger {
   // Temporary filter options that reset after each log
   private _tempFilterOptions: LogFilterOptions = {};
 
+  // Custom context for conditional logging
+  private _context: Record<string, unknown> = {};
+
+  // Temporary conditions that reset after each log
+  private _tempConditions: Condition[] = [];
+
   constructor(options: LoggerOptions = {}) {
     this._namespace = options.namespace ?? DEFAULT_NAMESPACE;
     this._level = options.level ?? globalConfig.level ?? 'debug';
     this._maxDepth = options.maxDepth ?? globalConfig.maxDepth ?? 10;
+    this._context = options.context ?? {};
 
     // Merge dedup config: instance options > global config > defaults
     this._dedupConfig = {
@@ -51,6 +58,28 @@ class Logger {
 
   error(message: string, ...args: unknown[]): this {
     this.log('error', message, ...args);
+    return this;
+  }
+
+  /**
+   * Assert that a condition is truthy. Logs an error if the condition is falsy.
+   * Similar to console.assert() but integrates with plslog's features.
+   * Uses JavaScript truthiness - falsy values: false, 0, '', null, undefined, NaN
+   *
+   * @param condition - The condition to assert (uses JavaScript truthiness)
+   * @param message - Error message to log if assertion fails
+   * @param args - Additional arguments to log
+   * @returns this for chaining
+   *
+   * @example
+   * logger.assert(user !== null, 'User should not be null', user);
+   * logger.assert(count > 0, 'Count must be positive', { count });
+   * logger.assert(data, 'Data is required'); // Checks if data is truthy
+   */
+  assert(condition: unknown, message: string, ...args: unknown[]): this {
+    if (!condition) {
+      this.log('error', message, ...args);
+    }
     return this;
   }
 
@@ -108,6 +137,51 @@ class Logger {
     return this;
   }
 
+  /**
+   * Execute log only if condition is true
+   * Supports boolean values or predicate functions
+   * Multiple when() calls are AND-ed together
+   *
+   * @example
+   * // Boolean condition
+   * logger.when(isDev).debug('Dev only');
+   *
+   * // Predicate with context
+   * logger.when(ctx => ctx.namespace === 'auth').debug('Auth log');
+   *
+   * // Chaining (both must be true)
+   * logger
+   *   .when(ctx => ctx.level === 'debug')
+   *   .when(isDevMode)
+   *   .debug('Conditional');
+   */
+  when(condition: Condition): this {
+    this._tempConditions.push(condition);
+    return this;
+  }
+
+  /**
+   * Execute log only if condition is false (inverse of when)
+   * Supports boolean values or predicate functions
+   *
+   * @example
+   * // Boolean condition
+   * logger.unless(isProd).debug('Not in production');
+   *
+   * // Predicate with context
+   * logger.unless(ctx => ctx.level === 'error').info('Non-error log');
+   */
+  unless(condition: Condition): this {
+    // Negate the condition
+    if (typeof condition === 'function') {
+      this._tempConditions.push((ctx) => !condition(ctx));
+    }
+    else {
+      this._tempConditions.push(!condition);
+    }
+    return this;
+  }
+
   private getLevelPriority(level: LogLevel): number {
     const priorities: Record<LogLevel, number> = {
       debug: 0,
@@ -120,6 +194,31 @@ class Logger {
   }
 
   private log(level: LogLevel, message: string, ...args: unknown[]): void {
+    // Evaluate conditions first (before any other checks)
+    if (this._tempConditions.length > 0) {
+      // Build context with namespace, level, and custom properties
+      const ctx: ConditionContext = {
+        namespace: this._namespace,
+        level,
+        ...this._context,
+      };
+
+      // Evaluate all conditions (AND logic - all must be true)
+      const conditionsMet = this._tempConditions.every(condition =>
+        typeof condition === 'function' ? condition(ctx) : condition
+      );
+
+      // Reset conditions immediately (prevent state leaks)
+      this._tempConditions = [];
+
+      // If conditions not met, skip logging
+      if (!conditionsMet) {
+        // Also reset filter options to prevent state leaks
+        this._tempFilterOptions = {};
+        return;
+      }
+    }
+
     // show/hide
     if (!namespaceMatcher.matches(this._namespace, globalConfig.namespaces)) {
       return;

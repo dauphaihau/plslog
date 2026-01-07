@@ -154,6 +154,137 @@ The library includes a deduplication feature to prevent console spam from logs i
 - Buffer is per-instance (not shared across logger instances)
 - Deduplication happens AFTER namespace and level filtering
 
+### Conditional Logging System
+
+The library provides `when()` and `unless()` methods for conditional log execution based on runtime conditions:
+
+**How it works:**
+- Conditions are evaluated at log time (deferred evaluation)
+- Multiple conditions can be chained together (AND logic)
+- Supports both boolean values and predicate functions
+- Predicates receive a context object with `namespace`, `level`, and custom properties
+- Conditions are stored as temporary state and reset after each log
+
+**Basic usage:**
+```typescript
+// Boolean conditions
+logger.when(isDev).debug('Development only');
+logger.unless(isProd).info('Not in production');
+
+// Predicate functions with context
+logger.when(ctx => ctx.namespace === 'auth').debug('Auth logs');
+logger.when(ctx => ctx.level === 'debug').debug('Debug level only');
+
+// Chaining (AND logic - all must be true)
+logger
+  .when(ctx => ctx.namespace === 'api')
+  .when(isDev)
+  .debug('API logs in dev');
+```
+
+**Custom context properties:**
+```typescript
+// Define custom context at logger creation
+const logger = plslog({
+  namespace: 'app',
+  context: { env: 'dev', feature: 'enabled' }
+});
+
+// Access custom properties in predicates
+logger.when(ctx => ctx.env === 'dev').debug('Dev environment');
+logger.when(ctx => ctx.feature === 'enabled').info('Feature enabled');
+```
+
+**Using closures for external state:**
+```typescript
+// Capture external variables (env not in context)
+const isDev = process.env.NODE_ENV === 'development';
+logger.when(() => isDev).debug('Using closure');
+
+// Combine closure with context
+logger.when(ctx => ctx.namespace === 'api' && isDev).debug('API in dev');
+```
+
+**Key methods:**
+- `when(condition: boolean | ((ctx: ConditionContext) => boolean)): this` - Log only if condition is true
+- `unless(condition: boolean | ((ctx: ConditionContext) => boolean)): this` - Log only if condition is false (inverse of when)
+
+**Implementation details:**
+- Conditions evaluated BEFORE namespace and level filtering (earliest possible check)
+- Conditions stored in `_tempConditions` array and reset after each log
+- When conditions fail, both conditions AND filter options are reset (prevents state leaks)
+- Custom context stored in `_context` and spread into predicate context
+- AND logic implemented via `Array.every()` for multiple conditions
+- `unless()` wraps condition to negate it before storing
+
+**Integration with other features:**
+```typescript
+logger
+  .when(isDev)
+  .pick(['user'])
+  .maxDepth(2)
+  .debug('Conditional with filters', data);
+```
+
+**Context object structure:**
+```typescript
+interface ConditionContext {
+  namespace: string;  // Current logger namespace
+  level: LogLevel;    // Log level of current call (debug/info/warn/error)
+  [key: string]: unknown;  // Custom properties from LoggerOptions.context
+}
+```
+
+### Assert Method
+
+The library provides an `assert()` method for assertion-based logging, similar to `console.assert()`:
+
+**How it works:**
+- Logs an error message only when the condition is false
+- Returns `this` for method chaining
+- Integrates with all plslog features (namespace filtering, field filtering, conditional logging, etc.)
+- Uses error-level logging for failed assertions
+
+**Basic usage:**
+```typescript
+logger.assert(user !== null, 'User should not be null', user);
+logger.assert(count > 0, 'Count must be positive', { count });
+logger.assert(Array.isArray(data), 'Data must be an array', data);
+```
+
+**Integration with other features:**
+```typescript
+// With field filtering
+logger
+  .omit(['password'])
+  .assert(user !== null, 'User required', user);
+
+// With conditional logging
+logger
+  .when(isDev)
+  .assert(config.valid(), 'Invalid config in dev', config);
+
+// Method chaining
+logger
+  .assert(x > 0, 'x must be positive')
+  .assert(y > 0, 'y must be positive')
+  .debug('Both assertions passed');
+```
+
+**Implementation details:**
+- Method signature: `assert(condition: unknown, message: string, ...args: unknown[]): this`
+- Accepts any value for condition and uses JavaScript truthiness evaluation
+- Falsy values: `false`, `0`, `''`, `null`, `undefined`, `NaN`
+- Internally calls `this.log('error', message, ...args)` when condition is falsy
+- Returns `this` for chaining even when condition is truthy (no-op case)
+- Respects namespace filtering, level filtering, and all other logger features
+
+**Use cases:**
+- Validating function preconditions: `logger.assert(input !== undefined, 'Missing input')`
+- Checking invariants: `logger.assert(state === 'ready', 'Invalid state', { state })`
+- Development-time assertions: `logger.when(isDev).assert(data.length > 0, 'Empty data')`
+- API response validation: `logger.assert(response.ok, 'API error', response)`
+
 ### Build Configuration
 
 - **tsup** for bundling (CommonJS + ESM outputs)
@@ -183,6 +314,19 @@ Tests are located in `libs/plslog/src/tests/`:
 - `namespace.test.ts` - Namespace matching patterns
 - `active-levels.test.ts` - Active levels mode
 - `dedup.test.ts` - Deduplication functionality
+- `conditional-logging.test.ts` - Conditional logging with when/unless
+- `field-filtering.test.ts` - Field filtering (pick/omit)
+- `error-serialization.test.ts` - Error serialization
+
+**Testing conditional logging features:**
+- Test both boolean conditions and predicate functions
+- Test `when()` and `unless()` behavior independently
+- Test chaining of multiple conditions (AND logic)
+- Test context object contains namespace, level, and custom properties
+- Test state reset after each log (no condition leaks)
+- Test integration with other features (pick, omit, filterMode, maxDepth)
+- Test that conditions are evaluated before namespace/level filtering
+- Test closures capturing external state
 
 **Testing dedup features:**
 - Use `vi.useFakeTimers()` to control `setTimeout` behavior

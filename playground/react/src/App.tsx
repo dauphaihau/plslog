@@ -33,7 +33,7 @@ function App() {
 
   const handleDedupDemo = () => {
     // Demo: Log in a loop to show deduplication
-    const logger = logComponentApp.dedup(true)
+    const logger = logComponentApp.dedup()
     for (let i = 0; i < 100; i++) {
       logger.info('Processing item in loop')
     }
@@ -97,6 +97,168 @@ function App() {
     logComponentApp
       .pick(['name', 'email'])
       .info('Users list (no passwords)', users)
+  }
+
+  const handleConditionalLoggingDemo = () => {
+    console.log('\n🔵 CONDITIONAL LOGGING DEMO\n')
+
+    // Test 1: Boolean conditions
+    const isDev = true
+    const isProd = false
+
+    logger({ namespace: 'test' })
+      .when(isDev)
+      .debug('1. Logs only in dev mode')
+
+    logger({ namespace: 'test' })
+      .unless(isProd)
+      .info('2. Logs when NOT in production')
+
+    // Test 3: Predicate with context (namespace)
+    const authLogger = logger({ namespace: 'auth' })
+    authLogger
+      .when(ctx => ctx.namespace === 'auth')
+      .debug('3. Auth namespace logging')
+
+    // Test 4: Predicate with context (level)
+    authLogger
+      .when(ctx => ctx.level === 'debug')
+      .debug('4. Debug level only')
+
+    authLogger
+      .when(ctx => ctx.level === 'debug')
+      .info('5. This should NOT log (level is info, not debug)')
+
+    // Test 5: Custom context properties
+    const apiLogger = logger({
+      namespace: 'api',
+      context: { env: 'development', feature: 'v2' }
+    })
+
+    apiLogger
+      .when(ctx => ctx.env === 'development')
+      .debug('6. Development environment')
+
+    apiLogger
+      .when(ctx => ctx.feature === 'v2')
+      .info('7. Feature v2 enabled')
+
+    // Test 6: Chaining multiple conditions (AND logic)
+    apiLogger
+      .when(ctx => ctx.env === 'development')
+      .when(ctx => ctx.feature === 'v2')
+      .warn('8. Both conditions met (dev + v2)')
+
+    apiLogger
+      .when(ctx => ctx.env === 'development')
+      .when(ctx => ctx.feature === 'v1')
+      .error('9. This should NOT log (feature is v2, not v1)')
+
+    // Test 7: Combining when and unless
+    apiLogger
+      .when(isDev)
+      .unless(isProd)
+      .debug('10. Dev mode AND not prod')
+
+    // Test 8: Using closures
+    const config = { debug: true, verbose: false }
+    apiLogger
+      .when(() => config.debug)
+      .unless(() => config.verbose)
+      .info('11. Using closures to check config')
+
+    // Test 9: Integration with field filtering
+    const userData = {
+      name: 'John',
+      email: 'john@example.com',
+      password: 'secret123'
+    }
+
+    apiLogger
+      .when(isDev)
+      .pick(['name', 'email'])
+      .debug('12. Conditional + field filtering', userData)
+
+    // Test 10: Complex condition
+    apiLogger
+      .when(ctx =>
+        ctx.namespace === 'api' &&
+        ctx.env === 'development' &&
+        ctx.feature === 'v2'
+      )
+      .info('13. Complex multi-property condition')
+
+    console.log('\n✅ Conditional logging demo complete!\n')
+  }
+
+  const handleAssertDemo = () => {
+    console.log('\n⚠️ ASSERT METHOD DEMO\n')
+
+    const testLogger = logger({ namespace: 'test' })
+
+    // Test 1: Basic assertions (condition false - should log)
+    testLogger.assert(false, '1. Basic assertion failed')
+    testLogger.assert(0, '2. Falsy value (0)')
+    testLogger.assert('', '3. Falsy value (empty string)')
+    testLogger.assert(null, '4. Falsy value (null)')
+    testLogger.assert(undefined, '5. Falsy value (undefined)')
+
+    // Test 2: Passing assertions (condition true - should NOT log)
+    testLogger.assert(true, '6. This should NOT log')
+    testLogger.assert(1, '7. This should NOT log (truthy)')
+    testLogger.assert('string', '8. This should NOT log (string)')
+
+    // Test 3: Assertions with data
+    const user = { id: 123, name: 'John', email: 'john@example.com', password: 'secret' }
+    testLogger.assert(user.id > 0, '9. User ID valid', user)
+    testLogger.assert(false, '10. User validation failed', user)
+
+    // Test 4: Array assertions
+    const emptyArray: any[] = []
+    const fullArray = [1, 2, 3]
+    testLogger.assert(emptyArray.length > 0, '11. Array should not be empty', emptyArray)
+    testLogger.assert(fullArray.length > 0, '12. Array has items (should NOT log)', fullArray)
+
+    // Test 5: Integration with field filtering
+    testLogger
+      .omit(['password'])
+      .assert(false, '13. User data without password', user)
+
+    // Test 6: Integration with conditional logging
+    const isDev = true
+    testLogger
+      .when(isDev)
+      .assert(false, '14. Dev mode assertion')
+
+    testLogger
+      .when(false)
+      .assert(false, '15. This should NOT log (condition prevents it)')
+
+    // Test 7: Method chaining
+    testLogger
+      .assert(true, 'Should NOT log')
+      .assert(false, '16. Chained assertion failed')
+      .debug('17. Debug after assertions')
+
+    // Test 8: Realistic use cases
+    const apiResponse = { ok: false, status: 500, data: null }
+    testLogger.assert(apiResponse.ok, '18. API response not OK', apiResponse)
+
+    const config = { apiKey: 'abc123', baseUrl: '', timeout: 5000 }
+    testLogger.assert(config.baseUrl.length > 0, '19. Config validation: baseUrl required', config)
+
+    const count = -5
+    testLogger.assert(count > 0, '20. Count must be positive', { count })
+
+    // Test 9: Complex conditions
+    const state = 'loading'
+    testLogger.assert(
+      state === 'ready' || state === 'idle',
+      '21. Invalid state',
+      { state, expected: ['ready', 'idle'] }
+    )
+
+    console.log('\n✅ Assert demo complete!\n')
   }
 
   const handleErrorSerializationDemo = () => {
@@ -235,6 +397,12 @@ function App() {
           </button>
           <button onClick={handleFieldFilteringDemo} className="log-button">
             Test Field Filtering
+          </button>
+          <button onClick={handleConditionalLoggingDemo} className="log-button">
+            🔵 Test Conditional Logging
+          </button>
+          <button onClick={handleAssertDemo} className="log-button">
+            ⚠️ Test Assert Method
           </button>
           <button onClick={handleErrorSerializationDemo} className="log-button error-button">
             🔴 Test Error Serialization

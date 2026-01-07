@@ -241,4 +241,107 @@ describe('Logger', () => {
       expect(consoleInfoSpy).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('assert', () => {
+    it('should log error when condition is false', () => {
+      const logger = plslog({ namespace: 'test' });
+      logger.assert(false, 'Assertion failed');
+      expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not log when condition is true', () => {
+      const logger = plslog({ namespace: 'test' });
+      logger.assert(true, 'Should not log');
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
+
+    it('should log with additional arguments', () => {
+      const logger = plslog({ namespace: 'test' });
+      const obj = { value: 42 };
+      logger.assert(false, 'Assertion failed', obj);
+      expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should support method chaining', () => {
+      const logger = plslog({ namespace: 'test' });
+      const result = logger.assert(false, 'First');
+      expect(result).toBe(logger);
+
+      // Chain with other methods
+      logger.assert(true, 'Skip').debug('Debug message');
+      expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should respect namespace filtering', () => {
+      plslog.configure({ namespaces: 'enabled' });
+      const enabledLogger = plslog({ namespace: 'enabled' });
+      const disabledLogger = plslog({ namespace: 'disabled' });
+
+      enabledLogger.assert(false, 'Should log');
+      disabledLogger.assert(false, 'Should not log');
+
+      expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should respect level filtering', () => {
+      const logger = plslog({ namespace: 'test', level: 'none' });
+      logger.assert(false, 'Should not log - level none');
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
+
+    it('should work with conditional logging', () => {
+      const logger = plslog({ namespace: 'test' });
+
+      // Assert fails but condition prevents logging
+      logger.when(false).assert(false, 'Should not log');
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      // Assert passes, no error logged
+      logger.when(true).assert(true, 'Should not log');
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      // Assert fails and condition allows logging
+      logger.when(true).assert(false, 'Should log');
+      expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should work with field filtering', () => {
+      const logger = plslog({ namespace: 'test' });
+      const data = { public: 'visible', secret: 'hidden' };
+
+      logger
+        .omit(['secret'])
+        .assert(false, 'Assertion with filtering', data);
+
+      expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should evaluate condition correctly', () => {
+      const logger = plslog({ namespace: 'test' });
+
+      // Truthy/falsy conditions
+      logger.assert(1, 'Truthy - should not log');
+      logger.assert(0, 'Falsy - should log');
+      logger.assert('string', 'Truthy - should not log');
+      logger.assert('', 'Falsy - should log');
+      logger.assert(null, 'Falsy - should log');
+      logger.assert(undefined, 'Falsy - should log');
+
+      // Only 0, '', null, undefined are falsy
+      expect(consoleErrorSpy).toHaveBeenCalledTimes(4);
+    });
+
+    it('should handle complex assertions', () => {
+      const logger = plslog({ namespace: 'test' });
+
+      const user = { id: 1, name: 'John' };
+      logger.assert(user !== null, 'User should exist', user);
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      const emptyArray: any[] = [];
+      logger.assert(emptyArray.length > 0, 'Array should not be empty', emptyArray);
+      expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    });
+  });
 });
