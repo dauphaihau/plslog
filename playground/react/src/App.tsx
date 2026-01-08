@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import logger from './libs/logger'
 import './App.css'
+import ExampleWorker from './workers/example.worker?worker'
 
 // Using string shorthand (new)
 const log = logger('component')
@@ -26,6 +27,8 @@ logService.debug('Debug from service!')
 
 function App() {
   const [count, setCount] = useState(0)
+  const [workerStatus, setWorkerStatus] = useState<'idle' | 'ready' | 'processing'>('idle')
+  const workerRef = useRef<Worker | null>(null)
 
   const handleLog = () => {
     log.debug('Hello from plslog!')
@@ -251,9 +254,9 @@ function App() {
     testLogger.assert(count > 0, '20. Count must be positive', { count })
 
     // Test 9: Complex conditions
-    const state = 'loading'
+    const state = 'loading' as 'loading' | 'ready' | 'idle'
     testLogger.assert(
-      state === 'ready' || state === 'idle',
+      (state === 'ready' || state === 'idle') as boolean,
       '21. Invalid state',
       { state, expected: ['ready', 'idle'] }
     )
@@ -374,6 +377,140 @@ function App() {
     console.log('\n✅ Error serialization demo complete!\n')
   }
 
+  // Worker management
+  useEffect(() => {
+    // Initialize worker
+    const worker = new ExampleWorker()
+    workerRef.current = worker
+
+    // Handle worker messages
+    worker.onmessage = (event: MessageEvent) => {
+      const { type, message, result } = event.data
+
+      switch (type) {
+        case 'WORKER_READY':
+          setWorkerStatus('ready')
+          logComponentApp.info('✅ Worker ready', { message })
+          break
+
+        case 'PROCESSING_COMPLETE':
+          setWorkerStatus('ready')
+          logComponentApp.info('✅ Processing complete', result)
+          break
+
+        case 'DATA_PROCESSED':
+          setWorkerStatus('ready')
+          logComponentApp.info('✅ Data processed', result)
+          break
+
+        case 'LOGGING_TEST_COMPLETE':
+          setWorkerStatus('ready')
+          logComponentApp.info('✅ Worker logging test complete', result)
+          break
+
+        case 'DEDUP_TEST_COMPLETE':
+          setWorkerStatus('ready')
+          logComponentApp.info('✅ Worker dedup test complete', result)
+          break
+
+        case 'FILTERING_TEST_COMPLETE':
+          setWorkerStatus('ready')
+          logComponentApp.info('✅ Worker filtering test complete', result)
+          break
+
+        case 'ERROR_TEST_COMPLETE':
+          setWorkerStatus('ready')
+          logComponentApp.info('✅ Worker error test complete', result)
+          break
+
+        default:
+          logComponentApp.debug('Worker message', { type, data: event.data })
+      }
+    }
+
+    worker.onerror = (error) => {
+      setWorkerStatus('idle')
+      logComponentApp.error('❌ Worker error', error)
+    }
+
+    // Cleanup
+    return () => {
+      worker.terminate()
+      workerRef.current = null
+    }
+  }, [])
+
+  const handleWorkerTestLogging = () => {
+    if (!workerRef.current || workerStatus === 'processing') return
+
+    setWorkerStatus('processing')
+    logComponentApp.info('📤 Sending logging test to worker')
+    workerRef.current.postMessage({ type: 'TEST_LOGGING' })
+  }
+
+  const handleWorkerProcessing = () => {
+    if (!workerRef.current || workerStatus === 'processing') return
+
+    setWorkerStatus('processing')
+    logComponentApp.info('📤 Starting processing task in worker')
+    workerRef.current.postMessage({
+      type: 'START_PROCESSING',
+      data: { items: 10 }
+    })
+  }
+
+  const handleWorkerDataProcessing = () => {
+    if (!workerRef.current || workerStatus === 'processing') return
+
+    setWorkerStatus('processing')
+    const testData = [
+      { id: 1, name: 'Item 1', status: 'pending', password: 'secret1' },
+      { id: 2, name: 'Item 2', status: 'processing', password: 'secret2' },
+      { id: 3, name: 'Item 3', status: 'complete', password: 'secret3' }
+    ]
+
+    logComponentApp.info('📤 Sending data to worker for processing', { count: testData.length })
+    workerRef.current.postMessage({
+      type: 'PROCESS_DATA',
+      data: testData
+    })
+  }
+
+  const handleWorkerDedupTest = () => {
+    if (!workerRef.current || workerStatus === 'processing') return
+
+    setWorkerStatus('processing')
+    logComponentApp.info('📤 Testing dedup in worker (50 repeated logs)')
+    workerRef.current.postMessage({ type: 'TEST_DEDUP' })
+  }
+
+  const handleWorkerFilteringTest = () => {
+    if (!workerRef.current || workerStatus === 'processing') return
+
+    setWorkerStatus('processing')
+    const sensitiveData = {
+      username: 'test_user',
+      email: 'test@example.com',
+      password: 'super-secret-password',
+      apiKey: 'sk-1234567890',
+      publicData: { name: 'Test User', role: 'admin' }
+    }
+
+    logComponentApp.info('📤 Testing field filtering in worker')
+    workerRef.current.postMessage({
+      type: 'TEST_FILTERING',
+      data: sensitiveData
+    })
+  }
+
+  const handleWorkerErrorTest = () => {
+    if (!workerRef.current || workerStatus === 'processing') return
+
+    setWorkerStatus('processing')
+    logComponentApp.info('📤 Testing error handling in worker')
+    workerRef.current.postMessage({ type: 'TEST_ERRORS' })
+  }
+
   return (
     <div className="app">
       <header className="app-header">
@@ -407,6 +544,63 @@ function App() {
           <button onClick={handleErrorSerializationDemo} className="log-button error-button">
             🔴 Test Error Serialization
           </button>
+
+          <div style={{ marginTop: '2rem', paddingTop: '2rem', borderTop: '2px solid #333' }}>
+            <h2 style={{ marginBottom: '1rem', fontSize: '1.2rem' }}>🔧 Web Worker Examples</h2>
+            <p style={{ marginBottom: '1rem', fontSize: '0.9rem', color: '#888' }}>
+              Worker Status: <strong style={{ color: workerStatus === 'ready' ? '#4caf50' : workerStatus === 'processing' ? '#ff9800' : '#f44336' }}>
+                {workerStatus.toUpperCase()}
+              </strong>
+            </p>
+            <button
+              onClick={handleWorkerTestLogging}
+              className="log-button"
+              disabled={workerStatus === 'processing'}
+              style={{ opacity: workerStatus === 'processing' ? 0.6 : 1 }}
+            >
+              🔧 Worker: Test Logging
+            </button>
+            <button
+              onClick={handleWorkerProcessing}
+              className="log-button"
+              disabled={workerStatus === 'processing'}
+              style={{ opacity: workerStatus === 'processing' ? 0.6 : 1 }}
+            >
+              🔧 Worker: Processing Task
+            </button>
+            <button
+              onClick={handleWorkerDataProcessing}
+              className="log-button"
+              disabled={workerStatus === 'processing'}
+              style={{ opacity: workerStatus === 'processing' ? 0.6 : 1 }}
+            >
+              🔧 Worker: Process Data
+            </button>
+            <button
+              onClick={handleWorkerDedupTest}
+              className="log-button"
+              disabled={workerStatus === 'processing'}
+              style={{ opacity: workerStatus === 'processing' ? 0.6 : 1 }}
+            >
+              🔧 Worker: Test Dedup
+            </button>
+            <button
+              onClick={handleWorkerFilteringTest}
+              className="log-button"
+              disabled={workerStatus === 'processing'}
+              style={{ opacity: workerStatus === 'processing' ? 0.6 : 1 }}
+            >
+              🔧 Worker: Test Filtering
+            </button>
+            <button
+              onClick={handleWorkerErrorTest}
+              className="log-button error-button"
+              disabled={workerStatus === 'processing'}
+              style={{ opacity: workerStatus === 'processing' ? 0.6 : 1 }}
+            >
+              🔧 Worker: Test Errors
+            </button>
+          </div>
         </div>
       </main>
     </div>
