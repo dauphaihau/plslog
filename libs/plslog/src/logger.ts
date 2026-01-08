@@ -87,6 +87,26 @@ class Logger {
     this._level = level;
   }
 
+  /**
+   * Set the namespace for this logger instance
+   * Returns this for method chaining
+   *
+   * @param namespace - The namespace string (e.g., 'service:api', 'component')
+   * @returns this for chaining
+   *
+   * @example
+   * const log = logger().namespace('service:api');
+   * log.debug('Message'); // Logs with namespace 'service:api'
+   *
+   * // Can also be called after instantiation
+   * const log2 = logger();
+   * log2.namespace('component').debug('Message');
+   */
+  namespace(namespace: string): this {
+    this._namespace = namespace;
+    return this;
+  }
+
   maxDepth(maxDepth: number): this {
     this._maxDepth = maxDepth;
     return this;

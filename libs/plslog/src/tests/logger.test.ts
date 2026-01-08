@@ -197,6 +197,85 @@ describe('Logger', () => {
     });
   });
 
+  describe('namespace', () => {
+    it('should set namespace via method chaining', () => {
+      const logger = plslog().namespace('service:api');
+      logger.debug('Message');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should change namespace dynamically', () => {
+      const logger = plslog({ namespace: 'initial' });
+      logger.debug('Message 1');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+
+      logger.namespace('updated');
+      logger.debug('Message 2');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('should support method chaining', () => {
+      const logger = plslog();
+      const result = logger.namespace('test');
+      expect(result).toBe(logger);
+    });
+
+    it('should work with chained logging', () => {
+      const logger = plslog().namespace('api');
+      logger.namespace('api').debug('Message');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should handle namespaces with colons', () => {
+      const logger = plslog().namespace('app:service:api');
+      logger.debug('Message');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should handle empty string namespace', () => {
+      const logger = plslog().namespace('');
+      logger.debug('Message');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should handle special characters in namespace', () => {
+      const logger = plslog().namespace('test-namespace_123');
+      logger.debug('Message');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should work identically to constructor namespace', () => {
+      const loggerMethod = plslog().namespace('test');
+      const loggerConstructor = plslog({ namespace: 'test' });
+
+      loggerMethod.debug('Method namespace');
+      loggerConstructor.debug('Constructor namespace');
+
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('should work with namespace filtering', () => {
+      plslog.configure({ namespaces: 'allowed' });
+      const logger = plslog().namespace('allowed');
+      logger.debug('Should log');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+
+      logger.namespace('blocked');
+      logger.debug('Should not log');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should work with conditional logging using namespace', () => {
+      const logger = plslog().namespace('auth');
+      logger.when(ctx => ctx.namespace === 'auth').debug('Should log');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+
+      logger.namespace('api');
+      logger.when(ctx => ctx.namespace === 'auth').debug('Should not log');
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('maxDepth', () => {
     it('should support maxDepth method chaining', () => {
       const logger = plslog({ namespace: 'test' });
