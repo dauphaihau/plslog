@@ -7,6 +7,15 @@ import DedupHasher from './dedup-hasher';
 
 let globalConfig: GlobalConfig = {};
 
+// Module-level constant to avoid recreating on every log call
+const LEVEL_PRIORITIES: Record<LogLevel, number> = {
+  debug: 0,
+  info: 1,
+  warn: 2,
+  error: 3,
+  none: 4,
+};
+
 function configure(options: GlobalConfig): void {
   globalConfig = { ...globalConfig, ...options };
 }
@@ -203,14 +212,7 @@ class Logger {
   }
 
   private getLevelPriority(level: LogLevel): number {
-    const priorities: Record<LogLevel, number> = {
-      debug: 0,
-      info: 1,
-      warn: 2,
-      error: 3,
-      none: 4,
-    };
-    return priorities[level];
+    return LEVEL_PRIORITIES[level];
   }
 
   private log(level: LogLevel, message: string, ...args: unknown[]): void {
@@ -253,8 +255,8 @@ class Logger {
       return;
     }
 
-    // Capture filter options before they get reset
-    const filterOptions = { ...this._tempFilterOptions };
+    // Move filter options instead of copying (avoid shallow copy allocation)
+    const filterOptions = this._tempFilterOptions;
 
     // Reset immediately to prevent interference between logs
     this._tempFilterOptions = {};

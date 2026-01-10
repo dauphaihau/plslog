@@ -18,6 +18,9 @@ type SerializedError = {
   [key: string]: unknown;
 };
 
+// Module-level constant for excluded error properties (avoid array creation in hot path)
+const EXCLUDED_ERROR_PROPS = new Set(['name', 'message', 'stack', 'cause']);
+
 /**
  * Handles formatting of log messages, including base64 strings, objects, and arrays
  */
@@ -167,24 +170,36 @@ export default class Formatter {
    * Sanitize sensitive data from stack traces
    */
   static sanitizeStackTrace(stack: string, customPatterns?: RegExp[]): string {
-    const defaultPatterns = [
-      /([?&])(token|key|secret|password|auth|api[_-]?key|access[_-]?token|client[_-]?secret)=[^&\s)#]*/gi,
-      /\/\/[^/]*:[^@]*@/g, // Basic auth in URLs (user:pass@domain)
-      /(bearer\s+)[a-zA-Z0-9\-._~+/]+=*/gi, // Bearer tokens
-    ];
+    // Combine default patterns into one regex to avoid multiple string allocations
+    // Pattern 1: URL params with tokens/secrets
+    // Pattern 2: Basic auth in URLs (user:pass@domain)
+    // Pattern 3: Bearer tokens
+    const combinedDefaultPattern = /([?&])(token|key|secret|password|auth|api[_-]?key|access[_-]?token|client[_-]?secret)=[^&\s)#]*|\/\/[^/]*:[^@]*@|(bearer\s+)[a-zA-Z0-9\-._~+/]+=*/gi;
 
-    const allPatterns = [...defaultPatterns, ...(customPatterns || [])];
-    let sanitized = stack;
-
-    allPatterns.forEach(pattern => {
-      sanitized = sanitized.replace(pattern, (match, p1) => {
-        // If there's a capture group (like ?& for URL params), preserve it
-        if (p1) {
-          return `${p1}***REDACTED***`;
-        }
-        return '***REDACTED***';
-      });
+    // Apply combined default pattern in one pass
+    let sanitized = stack.replace(combinedDefaultPattern, (match, urlParam, _tokenKey, bearer) => {
+      // urlParam: capture group 1 from pattern 1 (?& prefix)
+      // bearer: capture group 3 from pattern 3 (bearer prefix)
+      if (urlParam) {
+        return `${urlParam}***REDACTED***`;
+      }
+      if (bearer) {
+        return `${bearer}***REDACTED***`;
+      }
+      return '***REDACTED***';
     });
+
+    // Apply custom patterns separately if provided
+    if (customPatterns && customPatterns.length > 0) {
+      for (const pattern of customPatterns) {
+        sanitized = sanitized.replace(pattern, (match, p1) => {
+          if (p1) {
+            return `${p1}***REDACTED***`;
+          }
+          return '***REDACTED***';
+        });
+      }
+    }
 
     return sanitized;
   }
@@ -254,7 +269,7 @@ export default class Formatter {
     // Include any custom properties added to the error
     for (const key in error) {
       if (Object.prototype.hasOwnProperty.call(error, key)) {
-        if (!['name', 'message', 'stack', 'cause'].includes(key)) {
+        if (!EXCLUDED_ERROR_PROPS.has(key)) {
           const errorWithCustomProps = error as Error & Record<string, unknown>;
           serialized[key] = errorWithCustomProps[key];
         }
