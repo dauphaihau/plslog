@@ -29,10 +29,9 @@
     "pub": "pnpm publish --access public --no-git-checks",
     "pub:dry": "pnpm publish --access public --no-git-checks --dry-run"
   },
-  "dependencies": {
-    "pretty-format": "^30.2.0"
-  },
+  "dependencies": {},
   "devDependencies": {
+    "pretty-format": "^30.2.0",
     "@dauphaihau/eslint-config": "^0.1.1",
     "@types/node": "^24.10.2",
     "@vitest/ui": "^4.0.15",
