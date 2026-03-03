@@ -1,8 +1,6 @@
 import { isBase64 } from './utils/validates';
-import {
-  format as prettyFormat,
-  Options as PrettyFormatOptions
-} from 'pretty-format';
+import prettyFormat from 'pretty-format';
+import type { Options as PrettyFormatOptions } from 'pretty-format';
 import type { FilterFieldConfig, FilterMode, FormatterOptions, ErrorSerializationConfig } from './types';
 
 /**
@@ -259,7 +257,9 @@ export default class Formatter {
     if (includeCause && error.cause !== undefined) {
       if (error.cause instanceof Error) {
         const serializedCause = this.serializeError(error.cause, config, currentDepth + 1);
-        serialized.cause = typeof serializedCause === 'string' ? serializedCause : serializedCause;
+        serialized.cause = typeof serializedCause === 'string'
+          ? { name: 'Error', message: serializedCause }
+          : serializedCause;
       } else {
         // Cause can be any value, not just Error
         serialized.cause = error.cause;
@@ -351,19 +351,19 @@ export default class Formatter {
       return this.formatBase64String(obj);
     }
 
-    if (obj instanceof Blob) {
-      return {
-        size: obj.size,
-        type: obj.type,
-      };
-    }
-
     if (obj instanceof File) {
       return {
         name: obj.name,
         size: obj.size,
         type: obj.type,
         lastModified: obj.lastModified,
+      };
+    }
+
+    if (obj instanceof Blob) {
+      return {
+        size: obj.size,
+        type: obj.type,
       };
     }
 

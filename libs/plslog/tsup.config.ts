@@ -10,4 +10,10 @@ export default defineConfig({
   treeshake: true,
   minify: false,
   noExternal: ['pretty-format'],
+  esbuildOptions(options) {
+    // Force CJS resolution for bundled packages to avoid broken ESM interop chains.
+    // pretty-format's index.mjs re-exports via `export default cjsModule.default`,
+    // but esbuild's interop makes cjsModule the format function itself, so .default is undefined.
+    options.conditions = ['require', 'default'];
+  },
 });
