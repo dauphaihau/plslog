@@ -86,7 +86,8 @@ class NamespaceMatcher {
         const normalized = this.normalize(negPattern);
 
         if (normalized.includes('*')) {
-          const regex = new RegExp('^' + normalized.replace(/\*/g, '.*') + '$');
+          const escaped = normalized.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+          const regex = new RegExp('^' + escaped + '$');
           const prefix = this.normalize(normalized.replace(/\*.*$/, ''));
           this.cachedNegativePatterns.push({
             pattern: normalized,
@@ -103,7 +104,8 @@ class NamespaceMatcher {
         const normalized = this.normalize(pattern);
 
         if (normalized.includes('*')) {
-          const regex = new RegExp('^' + normalized.replace(/\*/g, '.*') + '$');
+          const escaped = normalized.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+          const regex = new RegExp('^' + escaped + '$');
           const basePattern = normalized.split(':')[0];
           this.cachedPositivePatterns.push({
             pattern: normalized,

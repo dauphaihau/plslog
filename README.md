@@ -4,6 +4,19 @@ A powerful, browser-first logging library with structured logging, namespaces, a
 
 ## Features
 
+- **Log levels** — Hierarchical levels (debug, info, warn, error) with configurable visibility.
+- **Namespaces** — Scoped loggers with pattern matching and filtering.
+- **Structured logging** — JSON-first with pretty-format for objects and arrays.
+- **Deep nested objects** — Configurable `maxDepth` for safe, readable traversal of nested data.
+- **Pick / omit fields** — Whitelist or blacklist fields (dot notation, wildcards); redact, hide, or show type/length.
+- **Dedup & once** — Collapse repeated identical logs; `once()` for one-time messages, `flushDedup()` to flush buffer.
+- **Conditional logging** — `when()` / `unless()` with booleans or predicates for conditional log execution.
+- **Assert** — `assert(condition, message, ...args)` — log error only when condition is falsy.
+- **Pretty console** — Styled, readable output in development.
+- **Environment-aware** — Adjust behavior by environment (e.g. NODE_ENV).
+
+## Guide
+
 ### 🔢 Log Levels (with hierarchy)
 
 plslog supports a hierarchical log level system with five levels, each with a priority:

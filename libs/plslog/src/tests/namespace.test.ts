@@ -311,6 +311,57 @@ describe('Namespace Filtering', () => {
     });
   });
 
+  describe('special character escaping in patterns', () => {
+    it('should not match namespaces where dot in pattern acts as regex any-char', () => {
+      plslog.configure({ namespaces: 'app.core:*', level: 'debug' });
+      const match = plslog({ namespace: 'app.core:auth' });
+      const noMatch = plslog({ namespace: 'appXcoreYauth' });
+
+      match.debug('should log');
+      noMatch.debug('should not log');
+
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should match exact dot-separated namespace with wildcard', () => {
+      plslog.configure({ namespaces: 'app.core:*', level: 'debug' });
+      const logger1 = plslog({ namespace: 'app.core:auth' });
+      const logger2 = plslog({ namespace: 'app.core:db' });
+
+      logger1.debug('Message 1');
+      logger2.info('Message 2');
+
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+      expect(consoleInfoSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not match when plus in pattern is treated as regex quantifier', () => {
+      plslog.configure({ namespaces: 'api+v2:*', level: 'debug' });
+      const match = plslog({ namespace: 'api+v2:users' });
+      const noMatch = plslog({ namespace: 'apiv2:users' }); // would match if + was unescaped
+
+      match.debug('should log');
+      noMatch.debug('should not log');
+
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should handle negation patterns with dots', () => {
+      plslog.configure({ namespaces: 'app.core:*,-app.core:db:*', level: 'debug' });
+      const match = plslog({ namespace: 'app.core:auth' });
+      const excluded = plslog({ namespace: 'app.core:db:query' });
+      const noMatch = plslog({ namespace: 'appXcoreYauth' }); // dot unescaped would match this
+
+      match.debug('should log');
+      excluded.info('should not log - excluded');
+      noMatch.warn('should not log - no match');
+
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+      expect(consoleInfoSpy).not.toHaveBeenCalled();
+      expect(consoleWarnSpy).not.toHaveBeenCalled();
+    });
+  });
+
   describe('string namespace shorthand with filtering', () => {
     it('should log when string namespace matches wildcard pattern', () => {
       plslog.configure({ namespaces: 'app:*', level: 'debug' });

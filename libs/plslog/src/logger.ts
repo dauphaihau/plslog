@@ -89,6 +89,11 @@ class Logger {
     if (!condition) {
       this.log('error', message, ...args);
     }
+    else {
+      // No-op path: still reset temp state to prevent leaks
+      this._tempConditions = [];
+      this._tempFilterOptions = {};
+    }
     return this;
   }
 
