@@ -1,6 +1,6 @@
 import Formatter from './formatter';
 import Styler from './styler';
-import type { GlobalConfig, LogLevel, LoggerOptions, DedupConfig, DedupEntry, LogFilterOptions, FilterFieldConfig, FilterMode, Condition, ConditionContext, TransportEntry } from './types';
+import type { GlobalConfig, LogLevel, LoggerOptions, DedupConfig, DedupEntry, LogFilterOptions, FilterFieldConfig, FilterMode, Condition, ConditionContext, TransportEntry, TruncateConfig } from './types';
 import namespaceMatcher from './namespace-matcher';
 import { DEFAULT_NAMESPACE, DEFAULT_DEDUP_CONFIG } from './constants';
 import DedupHasher from './dedup-hasher';
@@ -24,6 +24,7 @@ class Logger {
   private _namespace: string;
   private _level: LogLevel = 'debug';
   private _maxDepth: number;
+  private _truncateConfig?: TruncateConfig;
   private _dedupConfig: DedupConfig;
   private _dedupBuffer: Map<string, DedupEntry> = new Map();
 
@@ -40,6 +41,7 @@ class Logger {
     this._namespace = options.namespace ?? DEFAULT_NAMESPACE;
     this._level = options.level ?? globalConfig.level ?? 'debug';
     this._maxDepth = options.maxDepth ?? globalConfig.maxDepth ?? 10;
+    this._truncateConfig = options.truncate;
     this._context = options.context ?? {};
 
     // Merge dedup config: instance options > global config > defaults
@@ -123,6 +125,27 @@ class Logger {
 
   maxDepth(maxDepth: number): this {
     this._maxDepth = maxDepth;
+    return this;
+  }
+
+  /**
+   * Truncate large objects/arrays/strings before logging.
+   * Accepts a number (shorthand for fields limit) or a config object.
+   *
+   * @param config - Max field count (number) or { fields, string, array } limits
+   * @returns this for chaining
+   *
+   * @example
+   * // Limit to 5 fields per object
+   * logger.truncate(5).debug('User', user);
+   *
+   * // Fine-grained control
+   * logger.truncate({ fields: 5, string: 80, array: 3 }).debug('Order', order);
+   */
+  truncate(config: number | TruncateConfig): this {
+    this._tempFilterOptions.truncate = typeof config === 'number'
+      ? { fields: config }
+      : config;
     return this;
   }
 
@@ -382,6 +405,8 @@ class Logger {
       filterReplacement: filterOptions.filterReplacement,
       // Error serialization config
       errorConfig: globalConfig.errorSerialization,
+      // Truncation: per-log > instance > global
+      truncate: filterOptions.truncate ?? this._truncateConfig ?? globalConfig.truncate,
     });
 
     const formattedMessage = formattedObject ? `${message} ${formattedObject}` : message;

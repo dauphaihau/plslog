@@ -6,6 +6,12 @@ export type FilterFieldPredicate = (key: string, value: any, path: string[]) => 
 
 export type FilterFieldConfig = string | RegExp | FilterFieldPredicate;
 
+export interface TruncateConfig {
+  fields?: number;
+  string?: number;
+  array?: number;
+}
+
 export interface DedupConfig {
   enabled: boolean;
   flushInterval?: number;
@@ -28,6 +34,7 @@ export interface LogFilterOptions {
   omit?: FilterFieldConfig[];
   filterMode?: FilterMode;
   filterReplacement?: string;
+  truncate?: TruncateConfig;
 }
 
 export interface ErrorSerializationConfig {
@@ -53,6 +60,7 @@ export interface LoggerOptions {
   maxDepth?: number;
   dedup?: Partial<DedupConfig>;
   context?: Record<string, unknown>;
+  truncate?: TruncateConfig;
 }
 
 export type GlobalConfig = {
@@ -66,6 +74,7 @@ export type GlobalConfig = {
   filterReplacement?: string;
   errorSerialization?: ErrorSerializationConfig;
   transports?: Transport[];
+  truncate?: TruncateConfig;
 };
 
 export interface ConditionContext {

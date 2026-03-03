@@ -1,7 +1,7 @@
 import { isBase64 } from './utils/validates';
 import prettyFormat from 'pretty-format';
 import type { Options as PrettyFormatOptions } from 'pretty-format';
-import type { FilterFieldConfig, FilterMode, FormatterOptions, ErrorSerializationConfig } from './types';
+import type { FilterFieldConfig, FilterMode, FormatterOptions, ErrorSerializationConfig, TruncateConfig } from './types';
 
 /**
  * Type representing a serialized error object
@@ -336,6 +336,7 @@ export default class Formatter {
       globalFilterMode?: FilterMode;
       globalFilterReplacement?: string;
       errorConfig?: ErrorSerializationConfig;
+      truncate?: TruncateConfig;
     },
     currentPath: string[] = []
   ): any {
@@ -346,9 +347,16 @@ export default class Formatter {
       return this.serializeError(obj, filterOptions?.errorConfig, 0);
     }
 
-    // Handle base64 strings
-    if (typeof obj === 'string' && isBase64(obj)) {
-      return this.formatBase64String(obj);
+    // Handle strings: base64 detection first, then length truncation
+    if (typeof obj === 'string') {
+      if (isBase64(obj)) {
+        return this.formatBase64String(obj);
+      }
+      const stringLimit = filterOptions?.truncate?.string;
+      if (stringLimit !== undefined && obj.length > stringLimit) {
+        return `${obj.slice(0, stringLimit)}... [${obj.length} chars]`;
+      }
+      return obj;
     }
 
     if (obj instanceof File) {
@@ -368,7 +376,13 @@ export default class Formatter {
     }
 
     if (Array.isArray(obj)) {
-      return obj.map((item, index) =>
+      const arrayLimit = filterOptions?.truncate?.array;
+      const sourceItems = arrayLimit !== undefined && obj.length > arrayLimit
+        ? obj.slice(0, arrayLimit)
+        : obj;
+      const remainder = obj.length - sourceItems.length;
+
+      const result: any[] = sourceItems.map((item, index) =>
         this.serializeSpecialObjects(
           item,
           maxDepth,
@@ -377,68 +391,80 @@ export default class Formatter {
           [...currentPath, `[${index}]`]
         )
       );
+
+      if (remainder > 0) {
+        result.push(`... +${remainder} more`);
+      }
+
+      return result;
     }
 
     if (obj !== null && typeof obj === 'object') {
       const serialized: Record<string, any> = {};
+      const fieldLimit = filterOptions?.truncate?.fields;
 
+      // First pass: collect all includable entries (respects pick/omit)
+      const includableEntries: Array<{ key: string; value: any; filtered: boolean }> = [];
       for (const key in obj) {
         if (Object.prototype.hasOwnProperty.call(obj, key)) {
           const value = obj[key];
-          const newPath = [...currentPath, key];
-
-          // Check if field should be included (pick/omit logic from per-log options)
-          const { include, filtered } = this.shouldIncludeField(
-            key,
-            value,
-            currentPath,
-            filterOptions
-          );
-
-          if (!include) {
-            continue; // Skip this field entirely (pick logic)
-          }
-
-          // Check global filterFields (always applied)
-          let isGloballyFiltered = false;
-          if (filterOptions?.filterFields && filterOptions.filterFields.length > 0) {
-            isGloballyFiltered = this.shouldFilterField(key, value, currentPath, filterOptions.filterFields);
-          }
-
-          if (isGloballyFiltered) {
-            // Global filter - use global filter mode
-            const filteredValue = this.getFilteredValue(
-              value,
-              filterOptions?.globalFilterMode,
-              filterOptions?.globalFilterReplacement
-            );
-
-            if (filteredValue !== undefined) {
-              serialized[key] = filteredValue;
-            }
-          } else if (filtered) {
-            // Per-log filter - use per-log filter mode
-            const filteredValue = this.getFilteredValue(
-              value,
-              filterOptions?.filterMode,
-              filterOptions?.filterReplacement
-            );
-
-            if (filteredValue !== undefined) {
-              serialized[key] = filteredValue;
-            }
-          } else {
-            // Recursively serialize
-            serialized[key] = this.serializeSpecialObjects(
-              value,
-              maxDepth,
-              currentDepth + 1,
-              filterOptions,
-              newPath
-            );
+          const { include, filtered } = this.shouldIncludeField(key, value, currentPath, filterOptions);
+          if (include) {
+            includableEntries.push({ key, value, filtered });
           }
         }
       }
+
+      // Apply field limit after pick/omit filtering
+      const visibleCount = fieldLimit !== undefined
+        ? Math.min(fieldLimit, includableEntries.length)
+        : includableEntries.length;
+      const remainder = includableEntries.length - visibleCount;
+
+      // Second pass: process visible entries
+      for (let i = 0; i < visibleCount; i++) {
+        const { key, value, filtered } = includableEntries[i];
+        const newPath = [...currentPath, key];
+
+        // Check global filterFields (always applied)
+        let isGloballyFiltered = false;
+        if (filterOptions?.filterFields && filterOptions.filterFields.length > 0) {
+          isGloballyFiltered = this.shouldFilterField(key, value, currentPath, filterOptions.filterFields);
+        }
+
+        if (isGloballyFiltered) {
+          const filteredValue = this.getFilteredValue(
+            value,
+            filterOptions?.globalFilterMode,
+            filterOptions?.globalFilterReplacement
+          );
+          if (filteredValue !== undefined) {
+            serialized[key] = filteredValue;
+          }
+        } else if (filtered) {
+          const filteredValue = this.getFilteredValue(
+            value,
+            filterOptions?.filterMode,
+            filterOptions?.filterReplacement
+          );
+          if (filteredValue !== undefined) {
+            serialized[key] = filteredValue;
+          }
+        } else {
+          serialized[key] = this.serializeSpecialObjects(
+            value,
+            maxDepth,
+            currentDepth + 1,
+            filterOptions,
+            newPath
+          );
+        }
+      }
+
+      if (remainder > 0) {
+        serialized['...'] = `+${remainder} more fields`;
+      }
+
       return serialized;
     }
 
@@ -473,16 +499,18 @@ export default class Formatter {
             globalFilterMode: options?.globalFilterMode,
             globalFilterReplacement: options?.globalFilterReplacement,
             errorConfig: options?.errorConfig,
+            truncate: options?.truncate,
           }
         );
 
         // For objects and arrays, format them on a new line
+        // compareKeys: null preserves insertion order so truncation markers stay at the bottom
         const formatted = prettyFormat(serialized, {
           indent: 2,
           maxDepth: maxDepth,
-          // Remove Object and Array labels
           printFunctionName: false,
-          printBasicPrototype: false
+          printBasicPrototype: false,
+          compareKeys: null,
         });
 
         // Remove "Object" and "Array" labels from the output

@@ -216,6 +216,121 @@ function App() {
     console.log('\n✅ Conditional logging demo complete!\n')
   }
 
+  const handleTruncateDemo = () => {
+    console.log('\n✂️ TRUNCATE DEMO\n')
+
+    const log = logger({ namespace: 'truncate' })
+
+    const user = {
+      id: 1,
+      name: 'hau',
+      email: 'hau@example.com',
+      role: 'admin',
+      avatar: 'https://cdn.example.com/avatars/hau.png',
+      locale: 'en',
+      createdAt: '2024-01-01',
+      updatedAt: '2026-03-03',
+      preferences: { theme: 'dark', notifications: true },
+      lastLogin: '2026-03-02',
+      plan: 'pro',
+      verified: true,
+      twoFactor: false,
+      timezone: 'UTC+7',
+      bio: 'A full-stack developer who loves building tools and open-source projects',
+      githubId: 'dauphaihau',
+      twitterId: null,
+      website: 'https://dauphaihau.dev',
+      loginCount: 142,
+      failedAttempts: 0,
+    }
+
+    // 1. Number shorthand — most common case
+    console.log('--- 1. truncate(5) — number shorthand for fields ---')
+    log.truncate(5).debug('User (first 5 fields)', user)
+
+    // 2. String truncation
+    console.log('\n--- 2. truncate({ string: 40 }) ---')
+    log.truncate({ string: 40 }).debug('User bio', {
+      title: 'Getting Started with plslog',
+      content: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.',
+      author: 'hau',
+    })
+
+    // 3. Array truncation
+    console.log('\n--- 3. truncate({ array: 3 }) ---')
+    log.truncate({ array: 3 }).debug('Response', {
+      status: 200,
+      items: ['apple', 'banana', 'cherry', 'date', 'elderberry', 'fig', 'grape'],
+      total: 7,
+    })
+
+    // 4. All three dimensions combined
+    console.log('\n--- 4. truncate({ fields: 3, string: 30, array: 2 }) ---')
+    log.truncate({ fields: 3, string: 30, array: 2 }).debug('User', {
+      id: 1,
+      name: 'hau',
+      bio: 'A full-stack developer who loves building tools and open source projects',
+      tags: ['typescript', 'react', 'node', 'go', 'rust'],
+      email: 'hau@example.com',
+      role: 'admin',
+    })
+
+    // 5. Nested objects — truncation applies at every depth
+    console.log('\n--- 5. Nested truncation (fields: 2, array: 2) ---')
+    log.truncate({ fields: 2, array: 2 }).debug('Order', {
+      id: 'ord_991',
+      user: { id: 1, name: 'hau', email: 'hau@x.com', role: 'admin' },
+      items: [
+        { sku: 'A1', qty: 2, price: 9.99, discount: 0 },
+        { sku: 'B3', qty: 1, price: 24.99, discount: 5 },
+        { sku: 'C7', qty: 3, price: 4.99, discount: 0 },
+      ],
+      total: 54.96,
+      currency: 'USD',
+    })
+
+    // 6. Compose with pick — pick runs first, then truncate
+    console.log('\n--- 6. pick + truncate ---')
+    log
+      .pick(['id', 'name', 'email', 'role', 'plan', 'verified'])
+      .truncate({ fields: 3 })
+      .debug('User (pick 6 → truncate to 3)', user)
+
+    // 7. Compose with omit — omit counts toward visibility
+    console.log('\n--- 7. omit + truncate ---')
+    log
+      .omit(['password', 'twoFactor', 'failedAttempts'])
+      .truncate({ fields: 5 })
+      .debug('User (omit sensitive, show 5)', user)
+
+    // 8. Global config — applied to every log
+    console.log('\n--- 8. Global config truncate ---')
+    logger.configure({
+      transports: [{ write: captureEntry }],
+      truncate: { fields: 4, string: 60 },
+    })
+    log.debug('User (global truncate active)', user)
+
+    // 9. Per-log overrides global
+    console.log('\n--- 9. Per-log overrides global (truncate(10)) ---')
+    log.truncate(10).debug('User (override global → show 10 fields)', user)
+
+    // Restore global config
+    logger.configure({ truncate: undefined, transports: [{ write: captureEntry }] })
+
+    // 10. Instance-level default
+    console.log('\n--- 10. Instance-level truncate default ---')
+    const compactLog = logger({ namespace: 'compact', truncate: { fields: 3, array: 2 } })
+    compactLog.debug('Always compact', user)
+    compactLog.debug('Also compact', {
+      tags: ['ts', 'react', 'node', 'go', 'rust'],
+      meta: { v: 1, env: 'prod', region: 'us-east-1' },
+      extra: 'will be hidden',
+    })
+
+    console.log('\n✅ Truncate demo complete! Check the console.\n')
+  }
+
   const handleAssertDemo = () => {
     console.log('\n⚠️ ASSERT METHOD DEMO\n')
 
@@ -614,6 +729,9 @@ function App() {
           </button>
           <button onClick={handleAssertDemo} className="log-button">
             ⚠️ Test Assert Method
+          </button>
+          <button onClick={handleTruncateDemo} className="log-button">
+            ✂️ Test Truncate
           </button>
           <button onClick={handleErrorSerializationDemo} className="log-button error-button">
             🔴 Test Error Serialization
