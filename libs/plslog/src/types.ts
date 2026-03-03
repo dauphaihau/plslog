@@ -65,6 +65,7 @@ export type GlobalConfig = {
   filterMode?: FilterMode;
   filterReplacement?: string;
   errorSerialization?: ErrorSerializationConfig;
+  transports?: Transport[];
 };
 
 export interface ConditionContext {
@@ -74,3 +75,16 @@ export interface ConditionContext {
 }
 
 export type Condition = boolean | ((ctx: ConditionContext) => boolean);
+
+export interface TransportEntry {
+  namespace: string;
+  level: LogLevel;
+  message: string;
+  args: unknown[];
+  timestamp: number;
+}
+
+export interface Transport {
+  write: (entry: TransportEntry) => void;
+  levels?: LogLevel[];
+}

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import logger from './libs/logger'
 import './App.css'
 import ExampleWorker from './workers/example.worker?worker'
@@ -25,10 +25,32 @@ logService.debug('Debug from service!')
 // logService.debug('Deep Nested Object', deepNestedObject)
 
 
+type TransportCapture = { namespace: string; level: string; message: string; timestamp: number }
+
 function App() {
   const [count, setCount] = useState(0)
   const [workerStatus, setWorkerStatus] = useState<'idle' | 'ready' | 'processing'>('idle')
   const workerRef = useRef<Worker | null>(null)
+  const [transportEntries, setTransportEntries] = useState<TransportCapture[]>([])
+
+  // Stable write function used across transport configurations
+  const captureEntry = useCallback((entry: { namespace: string; level: string; message: string; timestamp: number; args: unknown[] }) => {
+    ;(window as any).__logs ??= []
+    ;(window as any).__logs.push(entry)
+    setTransportEntries(prev => [...prev.slice(-30), {
+      namespace: entry.namespace,
+      level: entry.level,
+      message: entry.message,
+      timestamp: entry.timestamp,
+    }])
+  }, [])
+
+  // Register capture transport on mount — all logs forwarded to the live viewer
+  useEffect(() => {
+    ;(window as any).__logs = []
+    logger.configure({ transports: [{ write: captureEntry }] })
+    return () => { logger.configure({ transports: [] }) }
+  }, [captureEntry])
 
   const handleLog = () => {
     log.debug('Hello from plslog!')
@@ -377,6 +399,58 @@ function App() {
     console.log('\n✅ Error serialization demo complete!\n')
   }
 
+  const handleTransportsDemo = () => {
+    console.log('\n📡 TRANSPORTS DEMO\n')
+
+    const apiLog = logger({ namespace: 'api:users' })
+    const dbLog = logger({ namespace: 'db:query' })
+
+    // Scenario 1: All four levels — every entry appears in the live viewer and window.__logs
+    console.log('--- Scenario 1: All levels captured ---')
+    apiLog.debug('Fetching users', { page: 1, limit: 20 })
+    apiLog.info('Request success', { count: 42 })
+    apiLog.warn('Rate limit approaching', { remaining: 5 })
+    apiLog.error('Auth failed', { status: 401 })
+    dbLog.debug('Executing query', { table: 'users' })
+    dbLog.error('Query timeout', { duration: 5000 })
+
+    // Scenario 2: Level-filtered transport alongside the capture transport
+    // Only errors and warns reach the second transport
+    console.log('\n--- Scenario 2: Level-filtered transport (errors + warns only) ---')
+    const errorsOnlyCapture: string[] = []
+    logger.configure({
+      transports: [
+        { write: captureEntry },
+        { write: (e) => errorsOnlyCapture.push(`${e.level}: ${e.message}`), levels: ['error', 'warn'] },
+      ],
+    })
+    const ordersLog = logger({ namespace: 'api:orders' })
+    ordersLog.debug('debug — filtered out of errorsOnly transport')
+    ordersLog.info('info — filtered out of errorsOnly transport')
+    ordersLog.warn('warn — passes level filter')
+    ordersLog.error('error — passes level filter')
+    console.log('📡 errorsOnly transport captured:', errorsOnlyCapture)
+
+    // Scenario 3: Error isolation — a crashing transport must not silence subsequent transports
+    console.log('\n--- Scenario 3: Error isolation (transport throws) ---')
+    logger.configure({
+      transports: [
+        { write: () => { throw new Error('Simulated transport crash!') } },
+        { write: captureEntry }, // still runs even though the transport above threw
+      ],
+    })
+    const isolationLog = logger({ namespace: 'demo:isolation' })
+    isolationLog.error('Logged despite upstream transport crash — console still works')
+    console.log('📡 Console output still works after transport threw')
+
+    // Restore to single capture transport
+    logger.configure({ transports: [{ write: captureEntry }] })
+
+    console.log('\n📡 window.__logs total entries:', (window as any).__logs?.length)
+    console.log('📡 First entry shape:', JSON.stringify((window as any).__logs?.[0], null, 2))
+    console.log('\n✅ Transports demo complete! Inspect window.__logs in DevTools.\n')
+  }
+
   // Worker management
   useEffect(() => {
     // Initialize worker
@@ -544,6 +618,74 @@ function App() {
           <button onClick={handleErrorSerializationDemo} className="log-button error-button">
             🔴 Test Error Serialization
           </button>
+
+          <div style={{ marginTop: '2rem', paddingTop: '2rem', borderTop: '2px solid #333' }}>
+            <h2 style={{ marginBottom: '1rem', fontSize: '1.2rem' }}>📡 Transport Examples</h2>
+            <p style={{ marginBottom: '1rem', fontSize: '0.9rem', color: '#888' }}>
+              Structured log entries forwarded to every registered transport. The live viewer below
+              captures all logs passing the filters. <code>window.__logs</code> is also available in DevTools.
+            </p>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+              <button onClick={handleTransportsDemo} className="log-button">
+                📡 Test Transports
+              </button>
+              <button
+                onClick={() => { setTransportEntries([]); ;(window as any).__logs = [] }}
+                style={{ fontSize: '0.85rem' }}
+              >
+                Clear Log
+              </button>
+            </div>
+            {transportEntries.length > 0 ? (
+              <div style={{
+                background: 'rgba(0,0,0,0.4)',
+                border: '1px solid rgba(255,255,255,0.1)',
+                borderRadius: '6px',
+                padding: '0.75rem',
+                maxHeight: '220px',
+                overflowY: 'auto',
+                fontSize: '0.75rem',
+                fontFamily: 'monospace',
+              }}>
+                {transportEntries.map((entry, i) => (
+                  <div key={i} style={{ marginBottom: '0.3rem', display: 'flex', gap: '0.5rem', alignItems: 'baseline' }}>
+                    <span style={{
+                      padding: '0 4px',
+                      borderRadius: '3px',
+                      flexShrink: 0,
+                      backgroundColor:
+                        entry.level === 'error' ? '#7f1d1d' :
+                        entry.level === 'warn' ? '#78350f' :
+                        entry.level === 'info' ? '#1e3a5f' : '#1e293b',
+                      color:
+                        entry.level === 'error' ? '#fca5a5' :
+                        entry.level === 'warn' ? '#fcd34d' :
+                        entry.level === 'info' ? '#93c5fd' : '#94a3b8',
+                    }}>
+                      {entry.level}
+                    </span>
+                    <span style={{ color: '#94a3b8', flexShrink: 0 }}>[{entry.namespace}]</span>
+                    <span style={{ color: 'rgba(255,255,255,0.8)', flex: 1 }}>{entry.message}</span>
+                    <span style={{ color: '#64748b', flexShrink: 0 }}>
+                      {new Date(entry.timestamp).toLocaleTimeString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{
+                background: 'rgba(0,0,0,0.2)',
+                border: '1px dashed rgba(255,255,255,0.15)',
+                borderRadius: '6px',
+                padding: '1.5rem',
+                textAlign: 'center',
+                fontSize: '0.85rem',
+                color: '#64748b',
+              }}>
+                No transport entries yet — click "Test Transports" or any other demo button
+              </div>
+            )}
+          </div>
 
           <div style={{ marginTop: '2rem', paddingTop: '2rem', borderTop: '2px solid #333' }}>
             <h2 style={{ marginBottom: '1rem', fontSize: '1.2rem' }}>🔧 Web Worker Examples</h2>

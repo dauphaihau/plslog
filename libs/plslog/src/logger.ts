@@ -1,6 +1,6 @@
 import Formatter from './formatter';
 import Styler from './styler';
-import type { GlobalConfig, LogLevel, LoggerOptions, DedupConfig, DedupEntry, LogFilterOptions, FilterFieldConfig, FilterMode, Condition, ConditionContext } from './types';
+import type { GlobalConfig, LogLevel, LoggerOptions, DedupConfig, DedupEntry, LogFilterOptions, FilterFieldConfig, FilterMode, Condition, ConditionContext, TransportEntry } from './types';
 import namespaceMatcher from './namespace-matcher';
 import { DEFAULT_NAMESPACE, DEFAULT_DEDUP_CONFIG } from './constants';
 import DedupHasher from './dedup-hasher';
@@ -266,16 +266,19 @@ class Logger {
     // Reset immediately to prevent interference between logs
     this._tempFilterOptions = {};
 
+    // Capture timestamp at call time (before any buffering)
+    const timestamp = Date.now();
+
     // Route to dedup or immediate logging
     if (this._dedupConfig.enabled) {
-      this.logWithDedup(level, message, filterOptions, ...args);
+      this.logWithDedup(level, message, filterOptions, timestamp, ...args);
     }
     else {
-      this.logImmediate(level, message, filterOptions, ...args);
+      this.logImmediate(level, message, filterOptions, timestamp, ...args);
     }
   }
 
-  private logWithDedup(level: LogLevel, message: string, filterOptions: LogFilterOptions, ...args: unknown[]): void {
+  private logWithDedup(level: LogLevel, message: string, filterOptions: LogFilterOptions, timestamp: number, ...args: unknown[]): void {
     const key = DedupHasher.generateKey(level, message, args);
     const existing = this._dedupBuffer.get(key);
     const now = Date.now();
@@ -305,7 +308,7 @@ class Logger {
         message,
         args,
         count: 1,
-        firstTimestamp: now,
+        firstTimestamp: timestamp,
         lastTimestamp: now,
         filterOptions,
       };
@@ -332,7 +335,7 @@ class Logger {
     }
 
     // Log immediately with formatted message and original filter options
-    this.logImmediate(entry.level, displayMessage, entry.filterOptions || {}, ...entry.args);
+    this.logImmediate(entry.level, displayMessage, entry.filterOptions || {}, entry.firstTimestamp, ...entry.args);
 
     // Remove from buffer
     this._dedupBuffer.delete(key);
@@ -347,7 +350,23 @@ class Logger {
     return `${hours}:${minutes}:${seconds}.${milliseconds}`;
   }
 
-  private logImmediate(level: LogLevel, message: string, filterOptions: LogFilterOptions, ...args: unknown[]): void {
+  private logImmediate(level: LogLevel, message: string, filterOptions: LogFilterOptions, timestamp: number, ...args: unknown[]): void {
+    // Dispatch to transports before console output (raw args, not formatted)
+    const transports = globalConfig.transports;
+    if (transports && transports.length > 0) {
+      const entry: TransportEntry = { namespace: this._namespace, level, message, args, timestamp };
+      for (const transport of transports) {
+        if (!transport.levels || transport.levels.includes(level)) {
+          try {
+            transport.write(entry);
+          }
+          catch {
+            // swallowed: transport errors must never crash the logger
+          }
+        }
+      }
+    }
+
     // format data with merged filter options
     // Global filterFields are always applied, per-log pick/omit override for specific logs
     const formattedObject = Formatter.formatObj(args, {
