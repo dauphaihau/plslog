@@ -307,6 +307,54 @@ describe('Logger', () => {
     });
   });
 
+  describe('configure() merge behavior', () => {
+    it('should merge successive configure calls', () => {
+      plslog.configure({ namespaces: '*' });
+      plslog.configure({ level: 'warn' });
+
+      const logger = plslog({ namespace: 'test' });
+      logger.debug('Should not log');
+      logger.warn('Should log');
+
+      expect(consoleDebugSpy).not.toHaveBeenCalled();
+      expect(consoleWarnSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should allow a later call to override an earlier value', () => {
+      plslog.configure({ level: 'error' });
+      plslog.configure({ level: 'debug' });
+
+      const logger = plslog({ namespace: 'test' });
+      logger.debug('Should log');
+
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should preserve unrelated keys after a partial update', () => {
+      plslog.configure({ namespaces: 'test', level: 'debug' });
+      plslog.configure({ level: 'warn' }); // only update level
+
+      const allowed = plslog({ namespace: 'test' });
+      const blocked = plslog({ namespace: 'other' });
+
+      allowed.warn('Should log');
+      blocked.warn('Should not log - namespace filtered');
+
+      expect(consoleWarnSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should pick up global config set before instance creation', () => {
+      plslog.configure({ level: 'error' });
+      const logger = plslog({ namespace: 'test' }); // created after configure
+
+      logger.warn('Should not log');
+      logger.error('Should log');
+
+      expect(consoleWarnSpy).not.toHaveBeenCalled();
+      expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('with arguments', () => {
     it('should log with additional arguments', () => {
       const logger = plslog({ namespace: 'test' });

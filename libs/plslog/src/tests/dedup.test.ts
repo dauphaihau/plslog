@@ -415,4 +415,52 @@ describe('Deduplication', () => {
       expect(consoleDebugSpy).toHaveBeenCalledTimes(3);
     });
   });
+
+  describe('integration with field filtering', () => {
+    it('should apply pick() filter on dedup flush', () => {
+      const logger = plslog({ namespace: 'test' }).once(true);
+      const data = { name: 'John', secret: 'hidden' };
+
+      logger.pick(['name']).debug('Data', data);
+      logger.pick(['name']).debug('Data', data);
+
+      vi.advanceTimersByTime(100);
+
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+      const loggedMessage = consoleDebugSpy.mock.calls[0][0];
+      expect(loggedMessage).toContain('name');
+      expect(loggedMessage).not.toContain('secret');
+    });
+
+    it('should apply omit() filter on dedup flush', () => {
+      const logger = plslog({ namespace: 'test' }).once(true);
+      const data = { user: 'john', password: 'secret' };
+
+      logger.omit(['password']).debug('Login', data);
+      logger.omit(['password']).debug('Login', data);
+
+      vi.advanceTimersByTime(100);
+
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+      const loggedMessage = consoleDebugSpy.mock.calls[0][0];
+      expect(loggedMessage).toContain('user');
+      expect(loggedMessage).not.toContain('secret');
+    });
+
+    it('should use the latest filterOptions when duplicate logs have different filters', () => {
+      const logger = plslog({ namespace: 'test' }).once(true);
+      const data = { name: 'John', age: 30, role: 'admin' };
+
+      // First log picks name only
+      logger.pick(['name']).debug('Data', data);
+      // Second log (duplicate message+args) picks age - latest wins
+      logger.pick(['age']).debug('Data', data);
+
+      vi.advanceTimersByTime(100);
+
+      expect(consoleDebugSpy).toHaveBeenCalledTimes(1);
+      const loggedMessage = consoleDebugSpy.mock.calls[0][0];
+      expect(loggedMessage).toContain('age');
+    });
+  });
 });
