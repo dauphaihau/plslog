@@ -27,16 +27,19 @@
     "test:coverage": "vitest run --coverage",
     "prepublishOnly": "pnpm build",
     "pub": "pnpm publish --access public --no-git-checks",
-    "pub:dry": "pnpm publish --access public --no-git-checks --dry-run"
+    "pub:dry": "pnpm publish --access public --no-git-checks --dry-run",
+    "release": "release-it",
+    "release:preview": "release-it --dry-run"
   },
-  "dependencies": {},
   "devDependencies": {
-    "pretty-format": "^30.2.0",
     "@dauphaihau/eslint-config": "^0.1.1",
+    "@release-it/conventional-changelog": "^11.0.0",
     "@types/node": "^24.10.2",
     "@vitest/ui": "^4.0.15",
     "eslint": "^9.39.1",
     "eslint-plugin-filenames-simple": "^0.9.0",
+    "pretty-format": "^30.2.0",
+    "release-it": "^20.0.1",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.49.0",

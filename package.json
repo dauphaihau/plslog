@@ -9,7 +9,9 @@
     "test": "pnpm --filter './libs/*' test",
     "lint": "pnpm --filter './libs/*' lint",
     "typecheck": "pnpm --filter './libs/*' typecheck",
-    "playground:react": "pnpm --filter './playground/react' dev"
+    "playground:react": "pnpm --filter './playground/react' dev",
+    "release": "pnpm --filter './libs/plslog' release",
+    "release:preview": "pnpm --filter './libs/plslog' release:preview"
   },
   "devDependencies": {
     "pnpm": "^9.0.0"
