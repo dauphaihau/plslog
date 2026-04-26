@@ -1,6 +1,13 @@
 import { isBase64 } from './utils/validates';
-import prettyFormat from 'pretty-format';
+import prettyFormatModule from 'pretty-format';
 import type { Options as PrettyFormatOptions } from 'pretty-format';
+
+// ESM/CJS interop: some bundlers resolve the default import as the module object
+const prettyFormat: typeof prettyFormatModule = (
+  typeof prettyFormatModule === 'function'
+    ? prettyFormatModule
+    : (prettyFormatModule as any).format
+) as typeof prettyFormatModule;
 import type { FilterFieldConfig, FilterMode, FormatterOptions, ErrorSerializationConfig, TruncateConfig } from './types';
 
 /**
