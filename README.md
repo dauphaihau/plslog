@@ -30,13 +30,39 @@ Run the React playground:
 pnpm playground:react
 ```
 
-## Publish Package
+## Release
 
-The publishable package is `libs/plslog`.
+Releases are automated with [release-it](https://github.com/release-it/release-it) and conventional-changelog.
+
+### Preview (dry-run)
 
 ```bash
-cd libs/plslog
-pnpm build
-pnpm pub:dry
-pnpm pub
+export GITHUB_TOKEN=your_token
+pnpm release:preview
+```
+
+`release:preview` runs `release-it --dry-run` — it only simulates and prints what would happen. Nothing is written: no version bump, no git tag, no GitHub release, no npm publish.
+
+### Publish
+
+```bash
+pnpm release
+```
+
+### Version bump rules
+
+The version is determined automatically from commit messages:
+
+| Commit type | Bump |
+|---|---|
+| `feat:` | minor |
+| `fix:` | patch |
+| `BREAKING CHANGE:` in commit body | major |
+
+To override manually:
+
+```bash
+pnpm release -- --increment patch
+pnpm release -- --increment minor
+pnpm release -- --increment major
 ```
